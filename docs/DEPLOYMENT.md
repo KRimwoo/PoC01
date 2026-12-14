@@ -1,0 +1,155 @@
+# DEPLOYMENT — 실행환경, 모델 설정, 이전 절차
+
+## 1. 환경 비교와 전환 전략
+| 구분 | 현재: 개인 개발 (MacBook Air, arm64, 16GB) | 이후: 사내 시스템 (Linux GPU) |
+|---|---|---|
+| 코드 | 동일 | 동일 (git clone/pull) |
+| 생성형 LLM | Mock, Ollama(managed), 공개 모델 | 기존 vLLM(external) 또는 프로젝트 기동 vLLM(managed) |
+| 영상 임베딩 | Mock, SentrySearch `mlx`(공개 모델) | SentrySearch `local`(CUDA, 사내 모델 경로) |
+| 영상 데이터 | **공개 라이선스 영상** | 사내 영상 |
+| 외부 API 정책 | `public` 허용(명시할 때만) | `local-only` |
+
+**전환 원칙:** 사내로 옮길 때 바꾸는 것은 설정 파일(`config/llm/*.yaml`, `config/embedding/*.yaml`, 프로파일 env), 인덱스, 영상 루트뿐이다. 코드는 바꾸지 않는다.
+
+## 2. 프로파일과 설정 파일
+```
+config/
+  profiles/{mock,local-ai,gpu}.env.example     # 활성 LLM/임베딩 설정 선택, 서비스 주소 (Git 등록: 템플릿만)
+  llm/{mock,ollama-local,vllm-external,vllm-managed}.example.yaml
+  embedding/{mock,sentrysearch-mlx,sentrysearch-cuda,sentrysearch-litellm-proxy}.example.yaml
+.env.local, config/**/*.local.yaml                # 실제 값 (Git 제외)
+```
+
+### 2.1 프로파일 env 핵심 키
+| 키 | 설명 |
+|---|---|
+| `PROFILE` | `mock` / `local-ai` / `gpu` |
+| `LLM_PROFILE`, `EMBEDDING_PROFILE` | 사용할 설정 파일 이름 |
+| `AI_EGRESS_POLICY` | `local-only` / `allowlist` / `public` |
+| `AI_ALLOWED_HOSTS` | allowlist 모드의 허용 호스트 |
+| `HARNESS_URL`, `A2UI_SERVICE_URL`, `SENTRYSEARCH_SERVICE_URL` | 서비스 주소 |
+
+### 2.2 LLM 설정 스키마 (a2ui-service 소유, 초안)
+```yaml
+provider: openai_compatible        # mock | openai_compatible | ollama
+serverMode: external               # external(기존 서버 재사용) | managed(스크립트가 기동)
+baseUrl: http://gpu-host:8000/v1
+model: Qwen/Qwen3-32B              # 서버에 등록된 모델 ID (vLLM: --served-model-name)
+apiKeyEnv: LLM_API_KEY             # 키 자체가 아니라 환경변수 이름
+structuredOutput:
+  mode: json_schema                # json_schema | vllm_structured_outputs | ollama_format | none
+sampling:                          # 요청마다 전부 명시해서 전송 (vLLM generation_config 기본값 혼입 방지)
+  temperature: 0.2
+  topP: 0.95
+  maxTokens: 4096
+  seed: 42
+timeouts: {connectMs: 3000, requestMs: 120000}
+managed:                           # serverMode=managed일 때만
+  engine: vllm                     # vllm | ollama
+  modelPath: /models/qwen3-32b     # 로컬 모델 경로 또는 HF ID
+  args: ["--generation-config", "vllm", "--max-model-len", "16384"]
+  env: {VLLM_NO_USAGE_STATS: "1", HF_HUB_OFFLINE: "1"}
+```
+
+### 2.3 임베딩 설정 스키마 (sentrysearch-service 소유, 초안)
+```yaml
+provider: sentrysearch             # mock | sentrysearch
+backend: local                     # local | mlx | litellm | gemini | qwen-cloud
+model: /models/Qwen3-VL-Embedding-8B   # 별칭(qwen8b/qwen2b) | HF ID | 로컬 경로
+dimensions: 768
+quantize: auto                     # auto | true | false (true는 CUDA 전용)
+expectedDevice: cuda               # cuda | mps | cpu | any — 선택이 아니라 검증 조건
+cudaVisibleDevices: "0"
+offline: true                      # HF_HUB_OFFLINE=1 강제
+dbPath: /data/sentrysearch/index-qwen8b
+videoRoot: /data/videos
+litellm: {apiBase: null, apiKeyEnv: null}   # backend=litellm일 때 (사내 게이트웨이)
+queue: {limit: 8, timeoutMs: 30000}
+```
+
+## 3. 기동 시 검증 (요약)
+상세 순서는 [ARCHITECTURE §10.4](ARCHITECTURE.md). 공통 규칙:
+- 하나라도 실패하면 0이 아닌 exit code로 종료한다. Mock이나 다른 Provider로 대체하지 않는다.
+- `/health/ready`는 모든 검증을 통과한 뒤에만 200을 반환한다.
+- `/v1/info`는 실제 적용된 설정(비밀값 제외)과 모델 식별 정보를 반환한다.
+- 외부 API 차단은 backend 이름이 아니라 **실제 접속 호스트**로 판정한다. 다음 세 가지는 묵시적 외부 호출 경로이므로 각각 차단한다.
+  - SentrySearch `get_embedder()`의 기본값이 gemini다.
+  - SentrySearch litellm backend가 외부 프로바이더로 갈 수 있다.
+  - Ollama 로컬 API로 cloud 모델이 실행될 수 있다. 서버를 `OLLAMA_NO_CLOUD=1`로 기동하고 cloud 모델을 거부한다.
+
+## 4. LLM 서버: 기존 서버 재사용 vs 직접 실행
+| 항목 | external (기존 서버 재사용) | managed (프로젝트가 기동) |
+|---|---|---|
+| 대상 | 사내 Linux의 기존 vLLM | macOS: Ollama / Linux: 사내 서버가 없거나 실험용으로 별도 모델이 필요할 때 vLLM |
+| 기동·종료 | 하지 않음 (기존 서비스 무변경) | `scripts/llm-server/start.sh <llm-profile>`가 설정의 `managed` 블록으로 실행 |
+| 검증 | 모델 존재, 구조화 출력 smoke, 버전 기록 | 동일 + 기동 완료 대기 |
+| 재현성 | 서버 기동 인자를 알 수 없으면 "미확인"으로 기록 | 기동 인자 전체를 기록 |
+| 주의 | 기존 서버의 `generation_config` 적용 여부를 모르면 sampling 파라미터를 전부 명시해 영향을 차단 | GPU 공유 시 기존 서비스와 메모리 충돌 여부를 확인 |
+
+macOS의 managed LLM 기본은 Ollama(공식 macOS 지원)다. vLLM의 Apple Silicon 지원은 커뮤니티 플러그인(vLLM-Metal)뿐이라 기준 환경으로 쓰지 않는다.
+
+## 5. 모델 변경 시 절차
+| 변경 내용 | 재기동 | 재인덱싱 | 후속 |
+|---|---|---|---|
+| LLM 모델·서버 주소·sampling·구조화 출력 방식 | a2ui-service (managed면 LLM 서버도) | 불필요 | Baseline 벤치마크 재측정 |
+| 임베딩 backend 또는 모델(가중치) | sentrysearch-service | **필요** | 회귀 질의 세트 확인, 벤치마크 재측정 |
+| dimensions, quantize, 청크·전처리 설정 | sentrysearch-service | **필요** (SentrySearch collection 이름에 반영되지 않으므로 새 `dbPath` 사용) | 동일 |
+| 같은 모델의 device 변경(cuda↔cpu) | sentrysearch-service | 원칙상 불필요 | 수치 차이가 있을 수 있으므로 회귀 질의 세트로 확인 |
+| 영상 추가 | 불필요 | 증분 인덱싱(SentrySearch 지원) | manifest의 파일 수 갱신 |
+
+### 5.1 재인덱싱 절차
+1. 새 임베딩 설정 파일을 만든다(새 `dbPath`).
+2. `scripts/index.sh <embedding-profile>`를 실행한다. 이 스크립트는 같은 설정으로 `sentrysearch index` CLI를 호출하고, 끝나면 `index-manifest.json`을 생성한다.
+3. 인덱싱 결과(`sentrysearch stats --json`)를 확인하고 DLQ(실패 청크)가 비어 있는지 본다.
+4. `EMBEDDING_PROFILE`을 바꾸고 sentrysearch-service를 재기동한다. 기동 검증이 manifest·collection·차원 일치를 확인한다.
+5. 회귀 질의 세트를 실행하고 결과를 기록한다.
+6. 이전 인덱스는 롤백용으로 보관하고, 삭제는 수동으로 한다.
+
+## 6. sentrysearch-service 생명주기
+1. 기동: 설정 검증 → 정책 검사 → device 확인 → `get_embedder(backend, model=…)` 명시 초기화 → `SentryStore` 오픈 → manifest·collection 메타데이터 대조 → warmup 쿼리.
+2. uvicorn worker는 1개로 고정한다. 추론은 단일 스레드 executor로 직렬화하고, 큐 상한을 넘으면 429를 반환한다.
+3. 설정 변경은 재기동으로만 반영한다(런타임 hot reload 없음. SentrySearch embedder가 전역 싱글톤이기 때문).
+
+Python 환경:
+- macOS: `uv`로 Python 3.12 venv를 만들고 `sentrysearch[mlx]`를 commit 고정(git URL + rev)으로 설치한다.
+- Linux: 사내 SentrySearch 래퍼는 없음이 확인되었으므로 Wrapper를 배포한다. 기존 SentrySearch 설치 환경은 변경하지 않는다. 다음 중 하나를 단계 4에서 결정한다.
+  - (a) 기존 venv를 읽기 전용으로 재사용
+  - (b) 같은 commit으로 별도 venv 구성
+- ChromaDB 동시 접근(기존 CLI와 Wrapper가 같은 경로를 쓸 때)의 안전성은 [확인 필요]다.
+
+## 7. 공개 테스트 영상 (현재 단계)
+- 사용 조건: 라이선스가 명확한 공개 영상만 쓴다(퍼블릭 도메인, CC0, CC BY 등). 영상 파일은 Git에 등록하지 않는다.
+- 후보 출처 (라이선스는 항목별로 [확인 필요]):
+  - NASA Image and Video Library: 비행시험·항공기·드론 영상. NASA 미디어는 일반적으로 저작권 제한이 없으나 예외가 있으므로 항목별로 확인한다.
+  - Wikimedia Commons: 드론·항공 영상, 파일별 라이선스 표기.
+- `datasets/public/manifest.yaml`(Git 등록)에 항목별로 기록한다: 출처 URL, 라이선스, 저작자 표기, sha256, 길이, 해상도, 코덱, 용도 태그(UC01 질의 매핑).
+- `scripts/fetch-public-videos.sh`가 manifest를 읽어 다운로드하고 sha256을 검증한다. 저장 위치는 Git 밖(`~/.sentrysearchpoc/videos`).
+- 질의 세트와 정답 라벨(구간)은 직접 작성해 `datasets/public/queries.yaml`에 둔다. 이는 Recall@K 등 검색 엔진 평가와 UI 평가를 분리하기 위한 기준 데이터다.
+
+## 8. macOS 개발 환경 준비 (단계 1, 승인 후 실행)
+필요 도구: .NET 10 SDK, Node 22 LTS, pnpm, uv(Python 3.12 관리), ffmpeg(실제 SentrySearch 사용 시), Ollama(local-ai 프로파일, 선택).
+
+## 9. Linux 이전 절차 (단계 4)
+1. **읽기 전용 조사** `scripts/linux-discovery.sh` (변경 명령 없음):
+   - OS, CPU 아키텍처, GPU(`nvidia-smi`), CUDA·드라이버
+   - 리스닝 포트와 프로세스, systemd 유닛, `docker ps`(가능 시)
+   - vLLM 버전, 서빙 모델, 포트, 기동 인자(`--generation-config`, structured output 백엔드)
+   - SentrySearch 설치 위치·commit·Python 버전·extras, 인덱스 경로, `sentrysearch stats --json`
+   - 사내 로컬 모델 저장 경로(LLM, 임베딩)
+   - .NET, Node, uv 사용 가능 여부
+2. 조사 결과를 `docs/references/linux-environment-<date>.md`로 기록한다(내부 경로·호스트 마스킹).
+3. 사내용 설정 파일을 작성한다: `config/llm/vllm-external.local.yaml`, `config/embedding/sentrysearch-cuda.local.yaml`, `AI_EGRESS_POLICY=local-only`.
+4. 기존 인덱스를 재사용할 수 있는지 판정한다. manifest가 없으면 collection 메타데이터와 인덱싱 당시 설정을 조사해 manifest를 작성하거나, 새로 인덱싱한다.
+5. 기동 순서: sentrysearch-service ready → a2ui-service ready → Harness(정책 검증) → Renderer.
+6. UC01 실제 질의로 영상 재생까지 확인하고, 계약 테스트를 real 서비스에 실행한다.
+
+## 10. 플랫폼 차이 대응
+- ARM64/x86-64: uv universal lock, pnpm lock. 네이티브 모듈을 확인한다.
+- CUDA, torch, MLX 의존성은 sentrysearch-service에만 둔다. MLX는 darwin/arm64 마커로 한정한다(upstream extras가 이미 마커를 씀).
+- 경로: 서비스 계약은 POSIX 상대 경로(`sourceRef`)를 쓴다.
+
+## 11. Docker Compose
+Linux의 기존 서비스 배치와 GPU 할당 방식을 확인한 뒤 결정한다. 그 전까지는 스크립트 기반 실행이 기본이다.
+
+## 12. Git 등록 금지
+실제·공개 영상 파일, 내부 로그, `.env.local`, `*.local.yaml`, 모델 가중치, ChromaDB 인덱스, SQLite DB, 벤치마크 원시 결과, Linux 조사 원본.

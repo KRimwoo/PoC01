@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Core는 ASP.NET Core·HTTP·저장소에 의존하지 않는다 (NetArchTest로 검증). -->
+</Project>

@@ -1,0 +1,3 @@
+# 테스트 프로젝트에만 적용: 테스트 메서드 이름의 밑줄(가독성 관례) 허용
+[*.cs]
+dotnet_diagnostic.CA1707.severity = none

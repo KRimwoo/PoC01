@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Harness.Api/Harness.Api.csproj" />
+    <Project Path="src/Harness.Core/Harness.Core.csproj" />
+    <Project Path="src/Harness.Infrastructure/Harness.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Harness.Tests/Harness.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# 서비스 구현에서 OpenAPI 계약을 다시 생성한다. 결과 diff를 검토한 뒤 커밋한다.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+for pair in "sentrysearch-service:sentrysearch_service" "a2ui-service:a2ui_service"; do
+  svc="${pair%%:*}"; pkg="${pair##*:}"
+  (cd "$ROOT/services/$svc" && uv run --frozen python -m "$pkg.export_openapi") > "$ROOT/contracts/$svc.openapi.json"
+  echo "updated contracts/$svc.openapi.json"
+done
