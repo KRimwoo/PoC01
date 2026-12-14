@@ -48,14 +48,14 @@
 4. Harness → a2ui-service `POST /v1/intent` (승인된 문맥만 전달).
 5. a2ui-service → LLM: **JSON Schema 기반 structured output**으로 `{workflow, query, sort, filters}` 추론.
 6. 의도 후보 반환. **Harness가 workflow 허용 목록·필드 범위를 다시 검증**(서비스 결과도 신뢰하지 않음).
-7. Harness → a2ui-service `POST /v1/surfaces/progress`. **LLM 없이 SDK Builder로 고정 템플릿 생성 후 `validate_payload`.**
+7. Harness → a2ui-service `POST /v1/surfaces/progress`. **LLM 없이 고정 Express 템플릿을 SDK로 컴파일·검증.** (구현상 Progress는 요청 수락 직후 `planning` 단계부터 만들고, 이후 단계마다 `updateDataModel`로 갱신한다.)
 8. Harness → SSE: `generation.started`, `a2ui.messages`(Progress Surface). 상태 `searching`.
 9. Harness → sentrysearch-service `POST /v1/search/text` (`video.search.v1`).
 10. Harness: 응답 스키마·점수 범위·시간 범위(start<end, ≥0)·sourceRef 허용 루트 검증, 정규화, **matchRef 발급(sourceRef는 Harness DB에만 저장)**.
 11. Harness → a2ui-service `POST /v1/surfaces/compose` (정규화된 최소 결과 + matchRef + 기존 surface 메시지). 상태 `composing`.
 12. a2ui-service → LLM: **Express 형식**(Baseline) 생성 요청. Catalog는 업무에 맞게 Pruning.
-13. SDK로 파싱·컴파일·검증. 실패 시 Baseline은 SDK eval 방식과 동일한 단순 재시도(설정된 횟수), Extended는 Repair 전략([가설], RESEARCH 참조). 최종 실패 시 Harness가 고정 Fallback 결과 목록 Surface로 대체하고 사유를 기록.
-14. Harness: 응답 메시지 재검증(참조된 matchRef가 이 Generation에서 발급된 것인지 확인), 저장.
+13. SDK로 파싱·컴파일·검증. 실패 시 Baseline은 SDK eval 방식과 동일한 단순 재시도(설정된 횟수), Extended는 Repair 전략([가설], RESEARCH 참조). 최종 실패 시 **a2ui-service가** 고정 Fallback 템플릿을 같은 SDK로 컴파일해 `fallbackUsed=true`와 사유를 함께 반환(ADR-008 §1).
+14. Harness: 응답 메시지 재검증(참조된 matchRef가 이 Generation에서 발급된 것인지 확인), 저장. 미발급 참조가 있으면 `strategy=fallback_only`로 다시 요청(ADR-008 §2).
 15. Harness → SSE: `a2ui.messages`, `generation.completed`.
 16. Renderer가 화면 갱신. 사용자 Action(재생 선택 등)은 `POST /api/actions`로 Harness에 전달, 필요 시 새 Generation 시작.
 
@@ -65,7 +65,7 @@
 | 정의 | 본 프로젝트의 요청 실행 단위 | A2UI의 논리적 화면 단위 |
 | ID | `generationId` (Harness 발급, ULID) | `surfaceId` (Harness가 규칙으로 할당: `progress-{gen}`, `result-{gen}` 등) |
 | 생명주기 | `accepted → planning → searching → composing → completed / failed / cancelled` | `createSurface`로 생성, `update*`로 갱신, `deleteSurface`로 종료 |
-| 종료 조건 | 최종 이벤트(`completed`/`failed`/`cancelled`) 1회 송신 | Harness 정책(예: Progress는 결과 완료 시 삭제) |
+| 종료 조건 | 최종 이벤트(`completed`/`failed`/`cancelled`) 1회 송신 | Harness 정책. Progress는 삭제하지 않고 완료·실패 단계로 남긴다(ADR-008 §4) |
 | 관계 | 1 Generation → 0..N Surface 메시지 | Surface는 Generation을 넘어 유지될 수 있음(세션 단위) |
 
 동시 요청 [후보]: 세션당 활성 Generation 1개. 새 요청 시 기존 Generation을 `cancelled` 처리(설정으로 거부 모드 선택 가능).

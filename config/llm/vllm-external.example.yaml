@@ -1,0 +1,10 @@
+# Linux gpu 프로파일: 기존 vLLM 서버 재사용. 복사해 vllm-external.local.yaml로 쓴다.
+provider: openai_compatible
+serverMode: external
+baseUrl: http://gpu-host:8000/v1
+model: Qwen/Qwen3-32B               # 서버의 --served-model-name
+apiKeyEnv: LLM_API_KEY
+structuredOutput: {mode: json_schema}
+sampling: {temperature: 0.2, topP: 0.95, maxTokens: 4096, seed: 42}
+timeouts: {connectMs: 3000, requestMs: 120000}
+managed: null

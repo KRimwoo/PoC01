@@ -1,0 +1,540 @@
+{
+  "components": {
+    "schemas": {
+      "ActionAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "eventsUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "generationId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "generationId",
+          "eventsUrl"
+        ],
+        "type": "object"
+      },
+      "ActionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/RendererAction"
+          },
+          "dataModel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "surfaceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "surfaceId",
+          "action"
+        ],
+        "type": "object"
+      },
+      "CreateGenerationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "rendererCapabilities": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "scenarios": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GenerationScenarios"
+              }
+            ]
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId",
+          "text",
+          "rendererCapabilities"
+        ],
+        "type": "object"
+      },
+      "GenerationAccepted": {
+        "additionalProperties": false,
+        "properties": {
+          "eventsUrl": {
+            "type": "string"
+          },
+          "generationId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "generationId",
+          "eventsUrl"
+        ],
+        "type": "object"
+      },
+      "GenerationScenarios": {
+        "additionalProperties": false,
+        "properties": {
+          "llm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "search": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "JsonObject": {
+        "type": "object"
+      },
+      "ProblemDetails": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "RendererAction": {
+        "additionalProperties": false,
+        "properties": {
+          "context": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "sourceComponentId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "surfaceId": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "surfaceId"
+        ],
+        "type": "object"
+      },
+      "SessionCreated": {
+        "additionalProperties": false,
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Harness.Api | v1",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.1",
+  "paths": {
+    "/api/actions": {
+      "post": {
+        "operationId": "SubmitAction",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionAccepted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/debug/generations/{generationId}": {
+      "get": {
+        "operationId": "DebugGeneration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "generationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/generations": {
+      "post": {
+        "operationId": "CreateGeneration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGenerationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationAccepted"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/generations/{generationId}/cancel": {
+      "post": {
+        "operationId": "CancelGeneration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "generationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/generations/{generationId}/events": {
+      "get": {
+        "operationId": "StreamGenerationEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "generationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "SseEndpoint"
+        ]
+      }
+    },
+    "/api/info": {
+      "get": {
+        "operationId": "Info",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/media/{matchRef}": {
+      "get": {
+        "operationId": "GetMedia",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "matchRef",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "206": {
+            "description": "Partial Content"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/sessions": {
+      "post": {
+        "operationId": "CreateSession",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionCreated"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/health/live": {
+      "get": {
+        "operationId": "Live",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "operationId": "Ready",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Harness.Api"
+    },
+    {
+      "name": "SseEndpoint"
+    }
+  ]
+}

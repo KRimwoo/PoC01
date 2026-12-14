@@ -1,0 +1,15 @@
+# macOS local-ai 프로파일 (단계 3). 복사해 ollama-local.local.yaml로 쓴다.
+# Ollama 서버는 OLLAMA_NO_CLOUD=1로 기동한다 (cloud 모델 실행 차단, DEPLOYMENT §3).
+provider: ollama
+serverMode: managed
+baseUrl: http://127.0.0.1:11434
+model: qwen3:4b                     # [확인 필요] 16GB macOS에서 쓸 모델은 단계 3에서 실측 후 결정
+apiKeyEnv: null
+structuredOutput: {mode: ollama_format}
+sampling: {temperature: 0.2, topP: 0.95, maxTokens: 4096, seed: 42}
+timeouts: {connectMs: 3000, requestMs: 120000}
+managed:
+  engine: ollama
+  modelPath: qwen3:4b
+  args: []
+  env: {OLLAMA_NO_CLOUD: "1", OLLAMA_HOST: "127.0.0.1:11434"}

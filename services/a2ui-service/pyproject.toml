@@ -4,8 +4,11 @@ version = "0.0.0"
 description = "A2UI Agent SDK 기반 UI 생성·검증 서비스 (ADR-001)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "a2ui-agent-sdk==0.14.1",
     "fastapi>=0.168.0",
+    "poc-common",
     "pydantic>=2.14.4",
+    "pyyaml>=6.0.2",
     "uvicorn>=0.30",
 ]
 
@@ -36,6 +39,8 @@ ignore = ["S101"]  # pytest assert
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["ANN", "S"]
+# API 모델 필드는 계약(camelCase)을 그대로 따른다.
+"src/a2ui_service/api/**" = ["N815"]
 
 [tool.pyright]
 include = ["src", "tests"]
@@ -56,3 +61,6 @@ root_package = "a2ui_service"
 name = "Layered architecture"
 type = "layers"
 layers = ["a2ui_service.api", "a2ui_service.adapters", "a2ui_service.domain"]
+
+[tool.uv.sources]
+poc-common = { path = "../py-common", editable = true }

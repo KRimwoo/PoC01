@@ -1,0 +1,14 @@
+# Linux gpu 프로파일: 프로젝트가 vLLM을 직접 기동. 복사해 vllm-managed.local.yaml로 쓴다.
+provider: openai_compatible
+serverMode: managed
+baseUrl: http://127.0.0.1:8000/v1
+model: qwen3-32b
+apiKeyEnv: null
+structuredOutput: {mode: json_schema}
+sampling: {temperature: 0.2, topP: 0.95, maxTokens: 4096, seed: 42}
+timeouts: {connectMs: 3000, requestMs: 120000}
+managed:
+  engine: vllm
+  modelPath: /models/qwen3-32b
+  args: ["--served-model-name", "qwen3-32b", "--generation-config", "vllm", "--max-model-len", "16384"]
+  env: {VLLM_NO_USAGE_STATS: "1", HF_HUB_OFFLINE: "1"}

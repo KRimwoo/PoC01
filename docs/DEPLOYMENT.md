@@ -119,12 +119,22 @@ Python 환경:
 
 ## 7. 공개 테스트 영상 (현재 단계)
 - 사용 조건: 라이선스가 명확한 공개 영상만 쓴다(퍼블릭 도메인, CC0, CC BY 등). 영상 파일은 Git에 등록하지 않는다.
-- 후보 출처 (라이선스는 항목별로 [확인 필요]):
+- 선정 영상 (2026-12-14, `datasets/public/manifest.yaml`). 라이선스는 Commons API로 확인했다. Playwright Chromium에서 H.264 재생이 보장되지 않아 WebM을 골랐다.
+
+  | id | 내용 | 라이선스 | 길이 |
+  |---|---|---|---|
+  | `lecu-rwy27-approach` | 고정익 활주로 27 접근 | CC BY-SA 3.0 (Marostegui) | 11.729 s |
+  | `cairns-helicopter-landing` | 헬기 착륙 | CC BY-SA 2.0 (John, Flickr) | 36.81 s |
+  | `nasa-goddard-aerial` | NASA Goddard 시설 항공 촬영 | Public domain (NASA SVS) | 79.965 s |
+
+- 다운로드는 upload.wikimedia.org만 허용하고, 크기·sha1·sha256을 검증한다. 요청 User-Agent는 개인 정보 없는 일반 값이다.
+- mock 프로파일의 검색 결과(`datasets/public/mock-search-fixtures.yaml`)는 이 영상들의 고정 구간이며 실제 검색 결과가 아니다.
+- 기타 후보 출처:
   - NASA Image and Video Library: 비행시험·항공기·드론 영상. NASA 미디어는 일반적으로 저작권 제한이 없으나 예외가 있으므로 항목별로 확인한다.
   - Wikimedia Commons: 드론·항공 영상, 파일별 라이선스 표기.
 - `datasets/public/manifest.yaml`(Git 등록)에 항목별로 기록한다: 출처 URL, 라이선스, 저작자 표기, sha256, 길이, 해상도, 코덱, 용도 태그(UC01 질의 매핑).
 - `scripts/fetch-public-videos.sh`가 manifest를 읽어 다운로드하고 sha256을 검증한다. 저장 위치는 Git 밖(`~/.sentrysearchpoc/videos`).
-- 질의 세트와 정답 라벨(구간)은 직접 작성해 `datasets/public/queries.yaml`에 둔다. 이는 Recall@K 등 검색 엔진 평가와 UI 평가를 분리하기 위한 기준 데이터다.
+- [단계 3] 질의 세트와 정답 라벨(구간)은 직접 작성해 `datasets/public/queries.yaml`에 둔다. 이는 Recall@K 등 검색 엔진 평가와 UI 평가를 분리하기 위한 기준 데이터다.
 
 ## 8. macOS 개발 환경 준비 (단계 1, 승인 후 실행)
 필요 도구: .NET 10 SDK, Node 22 LTS, pnpm, uv(Python 3.12 관리), ffmpeg(실제 SentrySearch 사용 시), Ollama(local-ai 프로파일, 선택).

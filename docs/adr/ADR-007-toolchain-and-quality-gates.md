@@ -15,7 +15,7 @@
 | TypeScript | **6.0.x 고정** (템플릿 기본값 7.0.2에서 내림) | dependency-cruiser 18.9.1이 TypeScript 7.0의 API를 지원하지 않는다(7.1 이상 또는 6 이하 필요). 이 상태에서는 TS 소스를 분석하지 못한 채 경고만 내고 통과하므로 의존성 규칙이 무력화된다. 7.1 지원 확인 후 재검토한다 |
 | Python 테스트 클라이언트 | `httpx2` (`httpx` 대신) | 현재 Starlette가 `httpx` 기반 TestClient를 deprecated 처리했다. `httpx`를 쓰면 pyright strict에서 TestClient 타입을 알 수 없게 된다 |
 | Python | 3.12 (uv 관리), 두 서비스 모두 `>=3.12,<3.13` | SentrySearch가 3.11–3.12만 지원한다. 두 서비스를 같은 버전으로 맞췄다 |
-| 계약 관리 방식 | code-first: FastAPI 구현에서 OpenAPI를 생성해 `contracts/`에 커밋하고, 테스트가 드리프트를 검사 | 손으로 쓴 스키마와 생성된 스키마를 비교하는 방식보다 덜 깨진다. Harness API 계약은 단계 2에서 추가 |
+| 계약 관리 방식 | code-first: FastAPI 구현에서 OpenAPI를 생성해 `contracts/`에 커밋하고, 테스트가 드리프트를 검사 | 손으로 쓴 스키마와 생성된 스키마를 비교하는 방식보다 덜 깨진다. Harness API 계약은 단계 2에서 추가했다: `/openapi/v1.json`을 정규화해 `contracts/harness.openapi.json`과 비교(xUnit `ContractDriftTests`) |
 
 ## 품질 게이트 (`scripts/verify.sh`)
 | 영역 | 검사 |

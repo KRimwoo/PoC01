@@ -8,10 +8,11 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "lint": "oxlint --deny-warnings src tests",
+    "lint": "oxlint --deny-warnings src tests e2e",
     "test": "vitest run",
     "depcruise": "depcruise src --config .dependency-cruiser.cjs",
-    "verify": "pnpm typecheck && pnpm lint && pnpm depcruise && pnpm test"
+    "verify": "pnpm typecheck && pnpm lint && pnpm depcruise && pnpm test",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@a2ui/react": "0.17.1",
@@ -21,6 +22,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.6",

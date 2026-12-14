@@ -49,3 +49,10 @@ TestResults/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# 프로파일 실행 설정: 템플릿과 mock만 등록한다
+config/profiles/*.env
+!config/profiles/mock.env
+
+# 테스트 실행 산출물 (Playwright trace 등)
+.artifacts/

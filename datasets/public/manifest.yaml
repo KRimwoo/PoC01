@@ -1,0 +1,48 @@
+# 공개 테스트 영상 목록 (DEPLOYMENT §7). 영상 파일은 Git에 등록하지 않는다.
+# 다운로드: scripts/fetch-public-videos.sh  →  ~/.sentrysearchpoc/videos/public/<file>
+# sha1은 Wikimedia Commons가 공개한 값, sha256은 다운로드 후 계산해 기록한 값이다.
+# 라이선스는 2026-12-14 Commons API(extmetadata)로 확인했다. 사용 시 저작자 표기를 유지한다.
+version: 1
+videos:
+  - id: lecu-rwy27-approach
+    file: public/LECU_RWY_27_APP.webm
+    source: https://upload.wikimedia.org/wikipedia/commons/f/f5/LECU_RWY_27_APP.webm
+    page: https://commons.wikimedia.org/wiki/File:LECU_RWY_27_APP.webm
+    license: CC BY-SA 3.0
+    licenseUrl: https://creativecommons.org/licenses/by-sa/3.0
+    author: Marostegui
+    sizeBytes: 2738753
+    sha1: e219efde68588e1ef4a519a07918f9a34f1aa597
+    sha256: 7dcccb8bc179c5b3fe19c347148778d05a812cceab4a9465a8d21c70ad65fc4d
+    durationSec: 11.729
+    resolution: 1280x720
+    container: webm
+    tags: [fixed-wing, approach, runway, landing]
+  - id: cairns-helicopter-landing
+    file: public/VIDEO_Helicopter_landing_Cairns_Marina.webm
+    source: https://upload.wikimedia.org/wikipedia/commons/2/20/VIDEO_Helicopter_landing_Cairns_Marina.webm
+    page: https://commons.wikimedia.org/wiki/File:VIDEO_Helicopter_landing_Cairns_Marina.webm
+    license: CC BY-SA 2.0
+    licenseUrl: https://creativecommons.org/licenses/by-sa/2.0
+    author: John (Flickr)
+    sizeBytes: 10178188
+    sha1: d0c7eacb3bdc537df7df335f01e0ba7e9e6fa9f9
+    sha256: 2304185fd12f28e2031b06397cdbdfe4ff9e39e08430c44b736c044a5be0f792
+    durationSec: 36.81
+    resolution: 1280x720
+    container: webm
+    tags: [rotorcraft, helicopter, landing, hover]
+  - id: nasa-goddard-aerial
+    file: public/Aerial_Views_of_Goddard-_Integration_and_Test_Facilities_SVS14443.webm
+    source: https://upload.wikimedia.org/wikipedia/commons/8/85/Aerial_Views_of_Goddard-_Integration_and_Test_Facilities_%28SVS14443%29.webm
+    page: https://commons.wikimedia.org/wiki/File:Aerial_Views_of_Goddard-_Integration_and_Test_Facilities_(SVS14443).webm
+    license: Public domain
+    licenseUrl: null
+    author: NASA's Scientific Visualization Studio
+    sizeBytes: 9911834
+    sha1: 2cf981419c73ddf1e8d82082dba97f88573772ce
+    sha256: 8177164a2efe24498f4e8a47d389814a6550e49ff3309c2d26bbea7c06b7a1b6
+    durationSec: 79.965
+    resolution: 1920x1080
+    container: webm
+    tags: [aerial, drone-view, facility, flyover]

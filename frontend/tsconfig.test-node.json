@@ -2,7 +2,8 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test-node.tsbuildinfo",
     "target": "es2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "module": "esnext",
     "moduleResolution": "bundler",
     "types": ["node", "vitest/globals"],
@@ -12,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["tests/architecture"]
+  "include": ["tests/architecture", "e2e", "playwright.config.ts"]
 }

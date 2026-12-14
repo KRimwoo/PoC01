@@ -6,7 +6,7 @@
 |---|---|---|
 | 0 | 분석·설계 문서 | ✅ |
 | 1 | 저장소 골격·품질 게이트 | ✅ (2026-12-14) |
-| 2 | 최소 E2E Baseline (UC01, mock) | ⬜ |
+| 2 | 최소 E2E Baseline (UC01, mock) | ✅ (2026-12-14) |
 | 3 | macOS 통합 검증 | ⬜ |
 | 4 | Linux 최초 이전 | ⬜ (Linux 정보 필요) |
 | 5 | Baseline 측정 | ⬜ |
@@ -20,7 +20,7 @@
 - [x] 문서 세트: CLAUDE.md, README.md, docs/*, ADR-001~005
 - [x] 모델·추론 엔진 외부 설정화 설계(ADR-006, ARCHITECTURE §10, DEPLOYMENT §2–§5), vLLM·Ollama 문서 분석
 - [x] 사용자 검토 및 승인
-- [ ] A2UI React 커스텀 컴포넌트 등록 가이드 정독, catalog 확장 키 허용 여부 확인
+- [x] A2UI React 커스텀 컴포넌트 등록 방식 확인 (단계 2, `docs/references/a2ui-sdk-verified-2026-12-14.md`). catalog 확장 키(의미 메타데이터)는 단계 6에서 별도 파일로 다룬다.
 
 ## 단계 1 — 저장소 골격·품질 게이트
 작업: 디렉터리 생성(ARCHITECTURE §11 구조), .gitignore, 도구 버전 고정(`global.json`, `.nvmrc`, `.python-version`), 각 프로젝트 빈 골격, lint/type/test 설정, 아키텍처 검사 규칙, `contracts/` 초안, `scripts/verify.sh`.
@@ -39,6 +39,15 @@
 작업: Harness 세션/Generation/SSE/저장, a2ui-service intent/progress/compose(Express)/validate, LLM·임베딩 설정 로더와 기동 검증(ADR-006), sentrysearch-service mock provider, Mock LLM(시나리오), React Renderer + VideoPlayer·VideoResultList, 공개 영상 manifest·다운로드 스크립트.
 완료 조건: UC01-R1~R4, R8 Playwright 통과.
 검증 명령: `scripts/verify.sh && scripts/e2e.sh mock`
+
+결과 (2026-12-14): ✅
+- Playwright(Chromium headless, mock 프로파일): UC01-R1, R2, R3, R4, R8 5건 통과. 영상은 공개 WebM 3개(DEPLOYMENT §7), 검색 결과는 고정 fixture.
+- 테스트 수: Harness 55, sentrysearch-service 34, a2ui-service 37, py-common 17, frontend 18 (세부는 verify.sh 출력).
+- Harness 통합 테스트에서 이미 확인한 오류 경로: 검색 5xx(`SEARCH_FAILED` + Progress failed), 검색 계약 위반(`SEARCH_RESPONSE_INVALID`), 미발급 matchRef → `fallback_only`, intent 허용 목록 밖, SSE `Last-Event-ID` 재전송, 취소, mock 외 프로파일의 시나리오 거부, 기동 가드(gpu + mock, egress 정책 불일치, 필수 설정 누락).
+- 계약: `contracts/harness.openapi.json` 추가, 드리프트 검사 포함(단계 1에서 이연한 항목).
+- 설계 변경과 세부 결정: ADR-008 (Fallback UI는 a2ui-service가 생성, Progress 미삭제 등). SDK 확인 사항: `docs/references/a2ui-sdk-verified-2026-12-14.md`.
+- 실행 스크립트: `scripts/run-profile.sh`, `scripts/e2e.sh`, 프로파일 설정 `config/profiles/`.
+- 남은 항목(단계 3으로): UC01-R5~R7 E2E(Harness 테스트로는 일부 확인), Direct JSON 비교군, 이미지 검색·`/v1/index/stats`, `VideoPlayer.currentTime` 바인딩, 브라우저 SSE 재연결 E2E.
 
 ## 단계 3 — macOS 통합 검증
 작업: Mock 오류 시나리오, SSE 재연결·중복·순서, 취소, 재시도; `local-ai` 프로파일(Ollama managed + MLX 인덱스로 공개 영상 실제 검색), 재인덱싱 스크립트·index-manifest, 설정 교체 시나리오 테스트(코드 수정 없이 mock↔ollama, mlx 모델 교체).

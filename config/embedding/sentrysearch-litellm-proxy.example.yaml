@@ -1,0 +1,13 @@
+# 기존 임베딩 게이트웨이 재사용 후보 경로 [확인 필요: 대상 서버의 영상 입력 지원] (ARCHITECTURE §10.3)
+provider: sentrysearch
+backend: litellm
+model: openai/qwen3-vl-embedding
+dimensions: null
+quantize: "false"
+expectedDevice: any
+cudaVisibleDevices: null
+offline: true
+dbPath: /data/sentrysearch/index-litellm
+videoRoot: /data/videos
+litellm: {apiBase: "http://embedding-gateway.internal:4000", apiKeyEnv: EMBEDDING_GATEWAY_KEY}
+queue: {limit: 8, timeoutMs: 30000}

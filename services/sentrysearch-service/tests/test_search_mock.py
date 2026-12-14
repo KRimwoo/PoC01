@@ -1,0 +1,89 @@
+import pytest
+from fastapi.testclient import TestClient
+
+
+def test_text_search_returns_fixture_hits_by_score(client: TestClient) -> None:
+    response = client.post("/v1/search/text", json={"query": "착륙 장면", "topK": 3})
+    assert response.status_code == 200
+    body = response.json()
+    assert [r["score"] for r in body["results"]] == [0.82, 0.74, 0.61]
+    assert body["results"][0] == {
+        "sourceRef": "public/LECU_RWY_27_APP.webm",
+        "startSec": 4.0,
+        "endSec": 10.0,
+        "score": 0.82,
+    }
+    assert body["index"] == {"backend": "mock", "model": "mock", "collection": "mock"}
+    assert body["elapsedMs"] >= 0
+
+
+def test_min_score_filters_results(client: TestClient) -> None:
+    response = client.post("/v1/search/text", json={"query": "q", "topK": 10, "minScore": 0.7})
+    assert [r["score"] for r in response.json()["results"]] == [0.82, 0.74]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{"query": "", "topK": 3}, {"query": "q", "topK": 0}, {"query": "q", "topK": 51}, {"query": "q"}],
+)
+def test_invalid_request_is_problem_details_400(client: TestClient, body: dict[str, object]) -> None:
+    response = client.post("/v1/search/text", json=body)
+    assert response.status_code == 400
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["code"] == "INVALID_REQUEST"
+
+
+def test_empty_scenario(client: TestClient) -> None:
+    response = client.post(
+        "/v1/search/text", json={"query": "q", "topK": 3}, headers={"X-Mock-Scenario": "empty"}
+    )
+    assert response.status_code == 200
+    assert response.json()["results"] == []
+
+
+@pytest.mark.parametrize(
+    ("scenario", "status", "code"),
+    [
+        ("error:500", 500, "BACKEND_ERROR"),
+        ("error:429", 429, "QUEUE_FULL"),
+        ("error:503", 503, "MODEL_NOT_READY"),
+    ],
+)
+def test_error_scenarios(client: TestClient, scenario: str, status: int, code: str) -> None:
+    response = client.post(
+        "/v1/search/text", json={"query": "q", "topK": 3}, headers={"X-Mock-Scenario": scenario}
+    )
+    assert response.status_code == status
+    assert response.json()["code"] == code
+
+
+def test_slow_scenario_still_returns_results(client: TestClient) -> None:
+    response = client.post(
+        "/v1/search/text", json={"query": "q", "topK": 1}, headers={"X-Mock-Scenario": "slow:50"}
+    )
+    assert response.status_code == 200
+    assert response.json()["elapsedMs"] >= 50
+
+
+def test_malformed_scenario_violates_contract(client: TestClient) -> None:
+    response = client.post(
+        "/v1/search/text", json={"query": "q", "topK": 1}, headers={"X-Mock-Scenario": "malformed"}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert "index" not in body
+    assert body["results"][0]["startSec"] > body["results"][0]["endSec"]
+
+
+def test_unknown_scenario_is_rejected(client: TestClient) -> None:
+    response = client.post(
+        "/v1/search/text", json={"query": "q", "topK": 1}, headers={"X-Mock-Scenario": "explode"}
+    )
+    assert response.status_code == 400
+
+
+def test_info_reports_mock_provider_and_policy(client: TestClient) -> None:
+    body = client.get("/v1/info").json()
+    assert body["provider"] == "mock"
+    assert body["egressPolicy"] == "local-only"
+    assert body["validatedAt"]

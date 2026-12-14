@@ -1,0 +1,19 @@
+# Mock 검색 결과 (provider=mock). sourceRef는 영상 루트 기준 상대 경로이며 manifest.yaml의 file과 같다.
+# 구간과 점수는 E2E 검증용 고정값이며 실제 검색 결과가 아니다.
+hits:
+  - sourceRef: public/LECU_RWY_27_APP.webm
+    startSec: 4.0
+    endSec: 10.0
+    score: 0.82
+  - sourceRef: public/VIDEO_Helicopter_landing_Cairns_Marina.webm
+    startSec: 18.5
+    endSec: 30.0
+    score: 0.74
+  - sourceRef: public/Aerial_Views_of_Goddard-_Integration_and_Test_Facilities_SVS14443.webm
+    startSec: 32.0
+    endSec: 45.0
+    score: 0.61
+  - sourceRef: public/VIDEO_Helicopter_landing_Cairns_Marina.webm
+    startSec: 2.0
+    endSec: 9.0
+    score: 0.55

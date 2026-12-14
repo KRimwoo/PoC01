@@ -1,7 +1,313 @@
 {
+  "components": {
+    "schemas": {
+      "IndexInfoModel": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "collection": {
+            "title": "Collection",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend",
+          "model",
+          "collection"
+        ],
+        "title": "IndexInfoModel",
+        "type": "object"
+      },
+      "InfoResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection"
+          },
+          "device": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device"
+          },
+          "dimensions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dimensions"
+          },
+          "egressPolicy": {
+            "enum": [
+              "local-only",
+              "allowlist",
+              "public"
+            ],
+            "title": "Egresspolicy",
+            "type": "string"
+          },
+          "indexManifest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indexmanifest"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "modelFingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelfingerprint"
+          },
+          "provider": {
+            "enum": [
+              "mock",
+              "sentrysearch"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "quantize": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantize"
+          },
+          "sentrysearchCommit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentrysearchcommit"
+          },
+          "validatedAt": {
+            "title": "Validatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "backend",
+          "model",
+          "modelFingerprint",
+          "device",
+          "dimensions",
+          "quantize",
+          "collection",
+          "indexManifest",
+          "sentrysearchCommit",
+          "egressPolicy",
+          "validatedAt"
+        ],
+        "title": "InfoResponse",
+        "type": "object"
+      },
+      "Problem": {
+        "properties": {
+          "code": {
+            "enum": [
+              "MODEL_NOT_READY",
+              "QUEUE_FULL",
+              "INDEX_BACKEND_MISMATCH",
+              "INVALID_REQUEST",
+              "BACKEND_ERROR"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "traceId": {
+            "title": "Traceid",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "traceId"
+        ],
+        "title": "Problem",
+        "type": "object"
+      },
+      "SearchResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "elapsedMs": {
+            "minimum": 0.0,
+            "title": "Elapsedms",
+            "type": "integer"
+          },
+          "index": {
+            "$ref": "#/components/schemas/IndexInfoModel"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/SearchResult"
+            },
+            "title": "Results",
+            "type": "array"
+          }
+        },
+        "required": [
+          "results",
+          "index",
+          "elapsedMs"
+        ],
+        "title": "SearchResponse",
+        "type": "object"
+      },
+      "SearchResult": {
+        "additionalProperties": false,
+        "properties": {
+          "endSec": {
+            "minimum": 0.0,
+            "title": "Endsec",
+            "type": "number"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "sourceRef": {
+            "title": "Sourceref",
+            "type": "string"
+          },
+          "startSec": {
+            "minimum": 0.0,
+            "title": "Startsec",
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceRef",
+          "startSec",
+          "endSec",
+          "score"
+        ],
+        "title": "SearchResult",
+        "type": "object"
+      },
+      "TextSearchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "dedupeThreshold": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dedupethreshold"
+          },
+          "minScore": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minscore"
+          },
+          "query": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "topK": {
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Topk",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query",
+          "topK"
+        ],
+        "title": "TextSearchRequest",
+        "type": "object"
+      }
+    }
+  },
   "info": {
     "title": "sentrysearch-service",
-    "version": "0.0.0"
+    "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -52,6 +358,136 @@
         "summary": "Ready",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/info": {
+      "get": {
+        "operationId": "info_v1_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MODEL_NOT_READY"
+          }
+        },
+        "summary": "Info",
+        "tags": [
+          "info"
+        ]
+      }
+    },
+    "/v1/search/text": {
+      "post": {
+        "operationId": "search_text_v1_search_text_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-mock-scenario",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mock-Scenario"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextSearchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "INVALID_REQUEST"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "QUEUE_FULL"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "INDEX_BACKEND_MISMATCH"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "BACKEND_ERROR"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "MODEL_NOT_READY"
+          }
+        },
+        "summary": "Search Text",
+        "tags": [
+          "search"
         ]
       }
     }

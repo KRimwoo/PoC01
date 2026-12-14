@@ -1,0 +1,13 @@
+# Linux gpu 프로파일. 복사해 sentrysearch-cuda.local.yaml로 쓰고 사내 경로를 채운다.
+provider: sentrysearch
+backend: local
+model: /models/Qwen3-VL-Embedding-8B
+dimensions: 768
+quantize: auto
+expectedDevice: cuda
+cudaVisibleDevices: "0"
+offline: true
+dbPath: /data/sentrysearch/index-qwen8b
+videoRoot: /data/videos
+litellm: null
+queue: {limit: 8, timeoutMs: 30000}

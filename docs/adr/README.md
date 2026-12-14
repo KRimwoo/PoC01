@@ -9,5 +9,6 @@
 | [ADR-005](ADR-005-mock-real-contract.md) | Mock/Real 동일 계약과 오사용 방지 | 승인 |
 | [ADR-006](ADR-006-model-engine-configuration.md) | AI 모델·추론 엔진 외부 설정 교체 | 승인 |
 | [ADR-007](ADR-007-toolchain-and-quality-gates.md) | 개발 도구 버전과 품질 게이트 | 승인 |
+| [ADR-008](ADR-008-uc01-baseline-flow.md) | UC01 Baseline 처리 흐름 세부 결정 (Fallback 위치, matchRef 검사, Progress) | 승인 |
 
 새 ADR은 `ADR-NNN-<slug>.md`로 추가한다. 형식: 상태, 배경, 대안, 결정, 결과.

@@ -41,9 +41,14 @@ Core Harness (ASP.NET Core)
 ```bash
 scripts/setup.sh             # 의존성 설치 (lockfile 기준, lockfile 갱신 안 함)
 scripts/verify.sh            # 통합 검증: 빌드·린트·포맷·타입·테스트·아키텍처·계약 드리프트
-scripts/export-contracts.sh  # 서비스 API 변경 후 contracts/ 갱신
+scripts/export-contracts.sh  # API 변경 후 contracts/ 갱신 (Harness, 두 Python 서비스)
+scripts/fetch-public-videos.sh   # 공개 테스트 영상 다운로드·해시 검증 (~/.sentrysearchpoc/videos)
+scripts/run-profile.sh mock      # 전체 기동 (sentrysearch-service, a2ui-service, Harness, Vite). Ctrl-C로 종료
+scripts/e2e.sh mock              # 전체 기동 후 Playwright E2E (UC01 수용 기준)
 ```
-`scripts/run-mock.sh`(mock 프로파일 전체 기동)는 단계 2에서 추가된다.
+- 프로파일 설정: `config/profiles/<profile>.env`. `mock.env`만 저장소에 있고, `local-ai`·`gpu`는 `.env.example`을 복사해 채운다.
+- mock 시나리오는 URL 쿼리로 지정한다: `http://127.0.0.1:15173/?search=empty&llm=malformed` (CONTRACTS §2.1, §3.1).
+- 로그: `~/.sentrysearchpoc/run/<profile>/logs/`.
 
 ## 필요 도구
 | 도구 | 버전 | 비고 |

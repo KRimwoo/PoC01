@@ -1,0 +1,3 @@
+# mock 프로파일용 LLM 설정. 비밀값·머신별 값이 없으므로 Git에 등록한다.
+provider: mock
+model: mock-llm-v1

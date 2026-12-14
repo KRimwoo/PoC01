@@ -1,7 +1,676 @@
 {
+  "components": {
+    "schemas": {
+      "CatalogSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "catalogId": {
+            "title": "Catalogid",
+            "type": "string"
+          },
+          "protocolVersion": {
+            "title": "Protocolversion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "catalogId",
+          "protocolVersion"
+        ],
+        "title": "CatalogSummary",
+        "type": "object"
+      },
+      "CatalogsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "catalogs": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogSummary"
+            },
+            "title": "Catalogs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "catalogs"
+        ],
+        "title": "CatalogsResponse",
+        "type": "object"
+      },
+      "ComposeOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "const": "express",
+            "title": "Format",
+            "type": "string"
+          },
+          "maxAttempts": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Maxattempts",
+            "type": "integer"
+          },
+          "strategy": {
+            "enum": [
+              "baseline",
+              "fallback_only"
+            ],
+            "title": "Strategy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "format",
+          "maxAttempts",
+          "strategy"
+        ],
+        "title": "ComposeOptions",
+        "type": "object"
+      },
+      "ComposeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "options": {
+            "$ref": "#/components/schemas/ComposeOptions"
+          },
+          "priorMessages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 500,
+            "title": "Priormessages",
+            "type": "array"
+          },
+          "query": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "rendererCapabilities": {
+            "additionalProperties": true,
+            "title": "Renderercapabilities",
+            "type": "object"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/VideoResult"
+            },
+            "maxItems": 50,
+            "title": "Results",
+            "type": "array"
+          },
+          "surfaceId": {
+            "pattern": "^[A-Za-z0-9_-]{1,100}$",
+            "title": "Surfaceid",
+            "type": "string"
+          },
+          "task": {
+            "const": "video.search.v1",
+            "title": "Task",
+            "type": "string"
+          }
+        },
+        "required": [
+          "surfaceId",
+          "task",
+          "query",
+          "results",
+          "priorMessages",
+          "rendererCapabilities",
+          "options"
+        ],
+        "title": "ComposeRequest",
+        "type": "object"
+      },
+      "ComposeResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "diagnostics": {
+            "$ref": "#/components/schemas/Diagnostics"
+          },
+          "fallbackUsed": {
+            "title": "Fallbackused",
+            "type": "boolean"
+          },
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages",
+          "diagnostics",
+          "fallbackUsed"
+        ],
+        "title": "ComposeResponse",
+        "type": "object"
+      },
+      "Diagnostics": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "fallbackReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallbackreason"
+          },
+          "inputTokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inputtokens"
+          },
+          "llmLatencyMs": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Llmlatencyms",
+            "type": "array"
+          },
+          "outputTokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outputtokens"
+          },
+          "repairActions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Repairactions",
+            "type": "array"
+          },
+          "strategy": {
+            "title": "Strategy",
+            "type": "string"
+          },
+          "validationErrors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validationerrors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "strategy",
+          "attempts",
+          "inputTokens",
+          "outputTokens",
+          "llmLatencyMs",
+          "validationErrors",
+          "repairActions",
+          "fallbackReason"
+        ],
+        "title": "Diagnostics",
+        "type": "object"
+      },
+      "InfoResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "catalogs": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogSummary"
+            },
+            "title": "Catalogs",
+            "type": "array"
+          },
+          "egressPolicy": {
+            "enum": [
+              "local-only",
+              "allowlist",
+              "public"
+            ],
+            "title": "Egresspolicy",
+            "type": "string"
+          },
+          "llm": {
+            "$ref": "#/components/schemas/LlmInfo"
+          },
+          "sdkVersions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Sdkversions",
+            "type": "object"
+          },
+          "validatedAt": {
+            "title": "Validatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "llm",
+          "egressPolicy",
+          "sdkVersions",
+          "catalogs",
+          "validatedAt"
+        ],
+        "title": "InfoResponse",
+        "type": "object"
+      },
+      "IntentModel": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "topK": {
+            "title": "Topk",
+            "type": "integer"
+          },
+          "workflow": {
+            "title": "Workflow",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflow",
+          "query",
+          "topK"
+        ],
+        "title": "IntentModel",
+        "type": "object"
+      },
+      "IntentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "allowedWorkflows": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Allowedworkflows",
+            "type": "array"
+          },
+          "locale": {
+            "maxLength": 20,
+            "minLength": 2,
+            "title": "Locale",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "allowedWorkflows",
+          "locale"
+        ],
+        "title": "IntentRequest",
+        "type": "object"
+      },
+      "IntentResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "diagnostics": {
+            "$ref": "#/components/schemas/Diagnostics"
+          },
+          "intent": {
+            "$ref": "#/components/schemas/IntentModel"
+          }
+        },
+        "required": [
+          "intent",
+          "diagnostics"
+        ],
+        "title": "IntentResponse",
+        "type": "object"
+      },
+      "LlmInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "baseUrlHost": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseurlhost"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "modelFingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelfingerprint"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "sampling": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sampling"
+          },
+          "serverMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Servermode"
+          },
+          "serverVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Serverversion"
+          },
+          "structuredOutputMode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structuredoutputmode"
+          }
+        },
+        "required": [
+          "provider",
+          "serverMode",
+          "baseUrlHost",
+          "model",
+          "serverVersion",
+          "modelFingerprint",
+          "structuredOutputMode",
+          "sampling"
+        ],
+        "title": "LlmInfo",
+        "type": "object"
+      },
+      "MessagesResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "title": "MessagesResponse",
+        "type": "object"
+      },
+      "Problem": {
+        "properties": {
+          "code": {
+            "enum": [
+              "NOT_READY",
+              "INVALID_REQUEST",
+              "CAPABILITY_MISMATCH",
+              "LLM_ERROR",
+              "LLM_OUTPUT_INVALID",
+              "LLM_TIMEOUT"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "traceId": {
+            "title": "Traceid",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "code",
+          "traceId"
+        ],
+        "title": "Problem",
+        "type": "object"
+      },
+      "ProgressRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "message": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "priorMessages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 500,
+            "title": "Priormessages",
+            "type": "array"
+          },
+          "rendererCapabilities": {
+            "additionalProperties": true,
+            "title": "Renderercapabilities",
+            "type": "object"
+          },
+          "stage": {
+            "enum": [
+              "planning",
+              "searching",
+              "composing",
+              "done",
+              "failed"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "surfaceId": {
+            "pattern": "^[A-Za-z0-9_-]{1,100}$",
+            "title": "Surfaceid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "surfaceId",
+          "stage",
+          "message",
+          "rendererCapabilities",
+          "priorMessages"
+        ],
+        "title": "ProgressRequest",
+        "type": "object"
+      },
+      "ValidateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "messages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 500,
+            "title": "Messages",
+            "type": "array"
+          },
+          "priorMessages": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 500,
+            "title": "Priormessages",
+            "type": "array"
+          },
+          "rendererCapabilities": {
+            "additionalProperties": true,
+            "title": "Renderercapabilities",
+            "type": "object"
+          }
+        },
+        "required": [
+          "messages",
+          "priorMessages",
+          "rendererCapabilities"
+        ],
+        "title": "ValidateRequest",
+        "type": "object"
+      },
+      "ValidateResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "valid": {
+            "title": "Valid",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid",
+          "errors"
+        ],
+        "title": "ValidateResponse",
+        "type": "object"
+      },
+      "VideoResult": {
+        "additionalProperties": false,
+        "properties": {
+          "endSec": {
+            "minimum": 0.0,
+            "title": "Endsec",
+            "type": "number"
+          },
+          "matchRef": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Matchref",
+            "type": "string"
+          },
+          "rank": {
+            "minimum": 1.0,
+            "title": "Rank",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "startSec": {
+            "minimum": 0.0,
+            "title": "Startsec",
+            "type": "number"
+          },
+          "title": {
+            "maxLength": 300,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "matchRef",
+          "title",
+          "startSec",
+          "endSec",
+          "score",
+          "rank"
+        ],
+        "title": "VideoResult",
+        "type": "object"
+      }
+    }
+  },
   "info": {
     "title": "a2ui-service",
-    "version": "0.0.0"
+    "version": "0.1.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -52,6 +721,328 @@
         "summary": "Ready",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/catalogs": {
+      "get": {
+        "operationId": "catalogs_v1_catalogs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Catalogs",
+        "tags": [
+          "info"
+        ]
+      }
+    },
+    "/v1/info": {
+      "get": {
+        "operationId": "info_v1_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InfoResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Info",
+        "tags": [
+          "info"
+        ]
+      }
+    },
+    "/v1/intent": {
+      "post": {
+        "operationId": "intent_v1_intent_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Mock-Scenario",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mock-Scenario"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        },
+        "summary": "Intent",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/v1/surfaces/compose": {
+      "post": {
+        "operationId": "compose_v1_surfaces_compose_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Mock-Scenario",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Mock-Scenario"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComposeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComposeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Compose",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/v1/surfaces/progress": {
+      "post": {
+        "operationId": "progress_v1_surfaces_progress_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProgressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Progress",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/v1/validate": {
+      "post": {
+        "operationId": "validate_v1_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Validate",
+        "tags": [
+          "generation"
         ]
       }
     }

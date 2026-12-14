@@ -1,21 +1,169 @@
 // Harness API 클라이언트. 브라우저의 모든 네트워크 호출(fetch, EventSource)은 이 디렉터리에서만 한다
-// (CLAUDE.md §2-1, tests/architecture/networkBoundary.test.ts 로 검증).
+// (CLAUDE.md §2-1, tests/architecture/networkBoundary.test.ts 로 검증). 계약: contracts/harness.openapi.json
+import { z } from 'zod'
 
-export type HarnessLiveStatus = { status: 'live' }
+const SessionCreatedSchema = z.object({ sessionId: z.string().min(1) }).strict()
+const GenerationAcceptedSchema = z.object({ generationId: z.string().min(1), eventsUrl: z.string().startsWith('/api/') }).strict()
+const ActionAcceptedSchema = z
+  .object({ generationId: z.string().min(1).nullable(), eventsUrl: z.string().startsWith('/api/').nullable() })
+  .strict()
+const ProblemSchema = z.object({ code: z.string().optional(), detail: z.string().optional() }).passthrough()
 
-export async function getHarnessLive(signal?: AbortSignal): Promise<HarnessLiveStatus> {
-  const response = await fetch('/health/live', { signal: signal ?? null })
-  if (!response.ok) {
-    throw new Error(`Harness 상태 확인 실패: HTTP ${response.status}`)
+export type JsonObject = Record<string, unknown>
+
+export type GenerationScenarios = { search?: string; llm?: string }
+
+export class HarnessError extends Error {
+  readonly status: number
+  readonly code: string | undefined
+
+  constructor(message: string, status: number, code?: string) {
+    super(message)
+    this.name = 'HarnessError'
+    this.status = status
+    this.code = code
   }
-  const body: unknown = await response.json()
-  if (!isLiveStatus(body)) {
-    throw new Error('Harness 상태 응답 형식 오류')
-  }
-  return body
 }
 
-// 외부 JSON은 런타임 검증한다 (CLAUDE.md §5). 단계 2에서 계약 스키마 기반 검증으로 교체한다.
-function isLiveStatus(value: unknown): value is HarnessLiveStatus {
-  return typeof value === 'object' && value !== null && (value as Record<string, unknown>)['status'] === 'live'
+async function postJson<T>(url: string, body: unknown, schema: z.ZodType<T>): Promise<T> {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body === undefined ? null : JSON.stringify(body),
+  })
+  const payload: unknown = await response.json().catch(() => undefined)
+  if (!response.ok) {
+    const problem = ProblemSchema.safeParse(payload)
+    const detail = problem.success ? problem.data.detail : undefined
+    throw new HarnessError(detail ?? `요청 실패: HTTP ${response.status}`, response.status, problem.success ? problem.data.code : undefined)
+  }
+  const parsed = schema.safeParse(payload)
+  if (!parsed.success) {
+    throw new HarnessError(`Harness 응답 형식 오류: ${url}`, response.status, 'INVALID_RESPONSE')
+  }
+  return parsed.data
+}
+
+export async function createSession(): Promise<string> {
+  return (await postJson('/api/sessions', undefined, SessionCreatedSchema)).sessionId
+}
+
+export async function startGeneration(
+  sessionId: string,
+  text: string,
+  rendererCapabilities: JsonObject,
+  scenarios?: GenerationScenarios,
+): Promise<string> {
+  const body = { sessionId, text, rendererCapabilities, ...(scenarios ? { scenarios } : {}) }
+  return (await postJson('/api/generations', body, GenerationAcceptedSchema)).generationId
+}
+
+export async function cancelGeneration(generationId: string): Promise<void> {
+  const response = await fetch(`/api/generations/${encodeURIComponent(generationId)}/cancel`, { method: 'POST' })
+  if (!response.ok && response.status !== 409) {
+    throw new HarnessError(`취소 실패: HTTP ${response.status}`, response.status)
+  }
+}
+
+export type RendererActionInput = {
+  name: string
+  surfaceId: string
+  sourceComponentId: string
+  timestamp: string
+  context: JsonObject
+}
+
+/** A2UI action을 Harness로 전달한다. 새 Generation이 시작되면 그 id를 돌려준다. */
+export async function submitAction(sessionId: string, action: RendererActionInput): Promise<string | null> {
+  const body = { sessionId, surfaceId: action.surfaceId, action }
+  return (await postJson('/api/actions', body, ActionAcceptedSchema)).generationId
+}
+
+const MATCH_REF = /^mr_[0-9a-f]{32}$/
+
+/** matchRef → 미디어 URL. 형식이 맞지 않는 참조는 URL을 만들지 않는다. */
+export function mediaUrl(matchRef: string): string | null {
+  return MATCH_REF.test(matchRef) ? `/api/media/${matchRef}` : null
+}
+
+// --- SSE (CONTRACTS §1.2) ---
+
+const MessagesSchema = z.array(z.record(z.unknown()))
+
+export const GenerationEventSchemas = {
+  'generation.started': z.object({ generationId: z.string(), state: z.literal('accepted') }).strict(),
+  'generation.state': z
+    .object({ generationId: z.string(), state: z.enum(['planning', 'searching', 'composing']), detail: z.string().optional() })
+    .strict(),
+  'a2ui.messages': z.object({ generationId: z.string(), surfaceId: z.string(), messages: MessagesSchema }).strict(),
+  'generation.completed': z
+    .object({ generationId: z.string(), summary: z.object({ resultCount: z.number().int(), fallbackUsed: z.boolean() }).strict() })
+    .strict(),
+  'generation.failed': z.object({ generationId: z.string(), code: z.string(), message: z.string() }).strict(),
+  'generation.cancelled': z.object({ generationId: z.string() }).strict(),
+} as const
+
+export type GenerationEventType = keyof typeof GenerationEventSchemas
+
+export type GenerationEvent = {
+  [K in GenerationEventType]: { type: K; seq: number; data: z.infer<(typeof GenerationEventSchemas)[K]> }
+}[GenerationEventType]
+
+const TERMINAL: ReadonlySet<GenerationEventType> = new Set(['generation.completed', 'generation.failed', 'generation.cancelled'])
+
+export function isTerminal(type: GenerationEventType): boolean {
+  return TERMINAL.has(type)
+}
+
+/** SSE 한 건을 검증한다. 형식이 틀리면 Error (임의 보정 금지). */
+export function parseGenerationEvent(type: string, lastEventId: string, rawData: string, generationId: string): GenerationEvent {
+  if (!(type in GenerationEventSchemas)) {
+    throw new Error(`알 수 없는 이벤트: ${type}`)
+  }
+  const eventType = type as GenerationEventType
+  const separator = lastEventId.lastIndexOf(':')
+  const seq = Number(lastEventId.slice(separator + 1))
+  if (separator <= 0 || lastEventId.slice(0, separator) !== generationId || !Number.isInteger(seq) || seq < 1) {
+    throw new Error(`이벤트 id 형식 오류: ${lastEventId}`)
+  }
+  const data = GenerationEventSchemas[eventType].parse(JSON.parse(rawData))
+  if (data.generationId !== generationId) {
+    throw new Error('다른 Generation의 이벤트다.')
+  }
+  return { type: eventType, seq, data } as GenerationEvent
+}
+
+export type GenerationStreamHandlers = {
+  onEvent: (event: GenerationEvent) => void
+  onProtocolError: (error: Error) => void
+}
+
+/**
+ * Generation 이벤트 구독. 연결이 끊기면 EventSource가 Last-Event-ID로 재연결하고 Harness가 이후 이벤트를 재전송한다.
+ * seq 중복은 무시하고, 종료 이벤트를 받으면 연결을 닫는다.
+ */
+export function subscribeGeneration(generationId: string, handlers: GenerationStreamHandlers): () => void {
+  const source = new EventSource(`/api/generations/${encodeURIComponent(generationId)}/events`)
+  let lastSeq = 0
+  const listener = (raw: Event) => {
+    const message = raw as MessageEvent<string>
+    try {
+      const event = parseGenerationEvent(message.type, message.lastEventId, message.data, generationId)
+      if (event.seq <= lastSeq) {
+        return
+      }
+      lastSeq = event.seq
+      handlers.onEvent(event)
+      if (isTerminal(event.type)) {
+        source.close()
+      }
+    } catch (error) {
+      source.close()
+      handlers.onProtocolError(error instanceof Error ? error : new Error(String(error)))
+    }
+  }
+  for (const type of Object.keys(GenerationEventSchemas)) {
+    source.addEventListener(type, listener)
+  }
+  return () => source.close()
 }

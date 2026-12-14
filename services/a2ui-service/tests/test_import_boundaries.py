@@ -11,6 +11,8 @@ import pytest
 SRC = Path(__file__).resolve().parents[1] / "src" / "a2ui_service"
 
 RULES: dict[str, set[str]] = {
+    # CLAUDE.md §4: SDK 사용 지점은 어댑터로 모은다 (파싱·검증을 재구현하지 않고 한 곳에서 호출)
+    "a2ui": {"adapters/a2ui_sdk.py", "adapters/a2ui_experimental.py"},
     # CLAUDE.md §4: 실험 패키지 사용 지점은 어댑터 한 곳
     "a2ui.experimental": {"adapters/a2ui_experimental.py"},
     # ADR-006: LLM 서버 호출은 LLM 어댑터 패키지에서만

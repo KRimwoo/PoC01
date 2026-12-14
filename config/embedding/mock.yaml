@@ -1,0 +1,5 @@
+# mock 프로파일용 임베딩 설정. 비밀값·머신별 경로가 없으므로 Git에 등록한다.
+provider: mock
+mock:
+  fixturesPath: ../../datasets/public/mock-search-fixtures.yaml   # 이 파일 기준 상대 경로
+queue: {limit: 8, timeoutMs: 30000}

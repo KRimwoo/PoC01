@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://catalogs.sentrysearchpoc.invalid/video/v1/catalog.json",
+  "catalogId": "https://catalogs.sentrysearchpoc.invalid/video/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "title": "Video Search Catalog",
+  "description": "영상 검색 결과 표시와 구간 재생 컴포넌트 (UC01).",
+  "components": {
+    "VideoResultList": {
+      "type": "object",
+      "description": "Ranked list of video search results. Each item shows rank, time range and score. Selecting an item writes {matchRef, startSec, endSec} to the bound selection path.",
+      "properties": {
+        "component": {"const": "VideoResultList"},
+        "items": {
+          "$ref": "common_types.json#/$defs/DynamicValue",
+          "description": "Bind to an array of {matchRef, title, startSec, endSec, score, rank}."
+        },
+        "selection": {
+          "$ref": "common_types.json#/$defs/DynamicValue",
+          "description": "Two-way binding that receives the selected item."
+        }
+      },
+      "required": ["component", "items", "selection"]
+    },
+    "VideoPlayer": {
+      "type": "object",
+      "description": "Plays the selected video segment from its start time. Bind source to the same path as VideoResultList.selection.",
+      "properties": {
+        "component": {"const": "VideoPlayer"},
+        "source": {
+          "$ref": "common_types.json#/$defs/DynamicValue",
+          "description": "Bind to an object {matchRef, startSec, endSec}."
+        }
+      },
+      "required": ["component", "source"]
+    }
+  },
+  "$defs": {
+    "anyComponent": {
+      "oneOf": [
+        {"$ref": "#/components/VideoResultList"},
+        {"$ref": "#/components/VideoPlayer"}
+      ],
+      "discriminator": {"propertyName": "component"}
+    },
+    "anyFunction": {"not": {}}
+  }
+}

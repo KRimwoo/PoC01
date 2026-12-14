@@ -29,6 +29,14 @@ step "harness: build (warnings=errors)" in_dir "$H" dotnet build Harness.slnx --
 step "harness: format check"            in_dir "$H" dotnet format Harness.slnx --verify-no-changes --no-restore --verbosity quiet
 step "harness: tests (unit·integration·architecture)" in_dir "$H" dotnet test Harness.slnx --no-restore --nologo --verbosity quiet
 
+# --- Python 공통 (poc_common: egress 정책) ---
+P="$ROOT/services/py-common"
+step "py-common: lockfile"       in_dir "$P" uv lock --check
+step "py-common: ruff lint"      in_dir "$P" uv run --frozen ruff check .
+step "py-common: ruff format"    in_dir "$P" uv run --frozen ruff format --check .
+step "py-common: pyright strict" in_dir "$P" uv run --frozen pyright
+step "py-common: pytest"         in_dir "$P" uv run --frozen pytest
+
 # --- Python services ---
 for svc in sentrysearch-service a2ui-service; do
   S="$ROOT/services/$svc"
@@ -39,6 +47,11 @@ for svc in sentrysearch-service a2ui-service; do
   step "$svc: import-linter"   in_dir "$S" uv run --frozen lint-imports
   step "$svc: pytest (incl. contract drift, import boundaries)" in_dir "$S" uv run --frozen pytest
 done
+
+# --- 스크립트 ---
+step "scripts: ruff (fetch_public_videos.py)" in_dir "$ROOT/services/sentrysearch-service" \
+  uv run --frozen ruff check --no-cache "$ROOT/scripts/fetch_public_videos.py"
+step "scripts: bash syntax" bash -c 'for f in "$0"/scripts/*.sh "$0"/scripts/lib/*.sh; do bash -n "$f" || exit 1; done' "$ROOT"
 
 # --- Frontend ---
 F="$ROOT/frontend"
