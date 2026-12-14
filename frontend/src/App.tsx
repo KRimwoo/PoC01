@@ -1,6 +1,7 @@
-import { type FormEvent, useMemo, useState } from 'react'
+import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import { AgentSurfaces } from './a2ui/AgentSurfaces'
-import type { GenerationScenarios } from './api/harnessClient'
+import { type GenerationScenarios, type HarnessInfo, getHarnessInfo } from './api/harnessClient'
+import { StepIndicator } from './app/StepIndicator'
 import { statusText } from './app/statusText'
 import { useSearchSession } from './app/useSearchSession'
 
@@ -21,6 +22,18 @@ export default function App({ locationSearch = typeof window === 'undefined' ? '
   const session = useSearchSession(scenarios)
   const [text, setText] = useState('')
   const running = session.status.kind === 'running'
+  const [info, setInfo] = useState<HarnessInfo | null>(null)
+
+  useEffect(() => {
+    let active = true
+    getHarnessInfo().then(
+      (loaded) => active && setInfo(loaded),
+      () => undefined, // 표시용 정보다. 실패해도 검색은 막지 않는다.
+    )
+    return () => {
+      active = false
+    }
+  }, [])
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
@@ -30,11 +43,21 @@ export default function App({ locationSearch = typeof window === 'undefined' ? '
   }
 
   return (
-    <main>
-      <header>
+    <main className="app a2ui-dark">
+      <header className="app__header">
         <h1>영상 검색·분석</h1>
+        {info && (
+          <span className={`profile-badge profile-badge--${info.profile}`} data-testid="profile-badge">
+            {info.profile}
+          </span>
+        )}
       </header>
-      <form aria-label="검색" onSubmit={onSubmit}>
+      {info?.profile === 'mock' && (
+        <p className="notice" data-testid="mock-notice">
+          Mock 프로파일: 검색어와 관계없이 미리 정한 결과(공개 항공 영상 7개 구간)를 돌려줍니다. 화면 흐름과 재생을 확인하는 용도입니다.
+        </p>
+      )}
+      <form className="search-bar" aria-label="검색" onSubmit={onSubmit}>
         <input
           type="search"
           aria-label="검색어"
@@ -43,22 +66,23 @@ export default function App({ locationSearch = typeof window === 'undefined' ? '
           maxLength={2000}
           onChange={(e) => setText(e.target.value)}
         />
-        <button type="submit" disabled={!text.trim()}>
+        <button type="submit" className="button button--primary" disabled={!text.trim()}>
           검색
         </button>
         {running && (
-          <button type="button" onClick={() => void session.cancel()}>
+          <button type="button" className="button" onClick={() => void session.cancel()}>
             취소
           </button>
         )}
       </form>
-      <p role="status" data-testid="search-status" data-kind={session.status.kind}>
+      <StepIndicator status={session.status} />
+      <p role="status" className="status" data-testid="search-status" data-kind={session.status.kind}>
         {statusText(session.status)}
       </p>
       {session.rendererErrors.length > 0 && (
         <p role="alert">화면 일부를 표시하지 못했습니다 ({session.rendererErrors.length}건).</p>
       )}
-      <section aria-label="결과">
+      <section className="surfaces" aria-label="결과">
         <AgentSurfaces processor={session.processor} visibleSurfaceIds={session.surfaceIds} />
       </section>
     </main>

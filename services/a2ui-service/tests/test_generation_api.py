@@ -18,7 +18,7 @@ def test_intent_returns_schema_valid_intent(client: TestClient) -> None:
     )
     assert response.status_code == 200
     body = response.json()
-    assert body["intent"] == {"workflow": "video.search.v1", "query": "착륙 직전 측풍 장면", "topK": 5}
+    assert body["intent"] == {"workflow": "video.search.v1", "query": "착륙 직전 측풍 장면", "topK": 8}
     assert body["diagnostics"]["attempts"] == 1
 
 

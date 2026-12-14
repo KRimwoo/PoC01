@@ -105,6 +105,7 @@ public sealed class GenerationFlowTests
     [InlineData("""{"results":[{"sourceRef":1,"startSec":9,"endSec":3}],"elapsedMs":-1}""", "SEARCH_FAILED")]
     [InlineData("""{"results":[{"sourceRef":"../etc/passwd","startSec":0,"endSec":3,"score":0.5}],"index":{"backend":"m","model":"m","collection":"m"},"elapsedMs":1}""", "SEARCH_RESPONSE_INVALID")]
     [InlineData("""{"results":[{"sourceRef":"public/a.webm","startSec":9,"endSec":3,"score":0.5}],"index":{"backend":"m","model":"m","collection":"m"},"elapsedMs":1}""", "SEARCH_RESPONSE_INVALID")]
+    [InlineData("""{"results":[{"sourceRef":"public/not-ingested.mp4","startSec":0,"endSec":3,"score":0.5}],"index":{"backend":"m","model":"m","collection":"m"},"elapsedMs":1}""", "MEDIA_NOT_PREPARED")]
     public async Task Contract_violating_search_response_fails_generation(string body, string expectedCode)
     {
         using var factory = new HarnessFactory();

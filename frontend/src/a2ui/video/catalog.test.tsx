@@ -26,8 +26,23 @@ function resultSurface(results: unknown) {
   }
 }
 
-async function renderSurface(results: unknown) {
-  const processor = createA2uiProcessor({ mediaUrl: (ref) => `/media/${ref}` })
+const DURATION: Record<string, number> = { [REF_A]: 60, [REF_B]: 40 }
+
+function fakeMedia(matchRef: string) {
+  const durationSec = DURATION[matchRef]
+  return durationSec === undefined
+    ? Promise.reject(new Error('not found'))
+    : Promise.resolve({
+        durationSec,
+        sources: [
+          { url: `/media/${matchRef}/0`, type: 'video/webm; codecs="vp9"' },
+          { url: `/media/${matchRef}/1`, type: 'video/mp4' },
+        ],
+      })
+}
+
+async function renderSurface(results: unknown, loadMedia = fakeMedia) {
+  const processor = createA2uiProcessor({ loadMedia })
   render(<AgentSurfaces processor={processor} />)
   await act(async () => {
     expect(applyMessages(processor, [resultSurface(results)])).toEqual([])
@@ -51,33 +66,44 @@ describe('video catalog', () => {
     expect(items[0]).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('selecting a result points the player at its matchRef and start time (UC01-R3)', async () => {
+  it('selecting a result points the player at its candidates and start time (UC01-R3)', async () => {
     await renderSurface(RESULTS)
     const player = await screen.findByTestId('video-player')
-    expect(player).toHaveAttribute('src', `/media/${REF_A}`)
+    expect([...player.querySelectorAll('source')].map((s) => [s.getAttribute('src'), s.getAttribute('type')])).toEqual([
+      [`/media/${REF_A}/0`, 'video/webm; codecs="vp9"'],
+      [`/media/${REF_A}/1`, 'video/mp4'],
+    ])
+    expect(screen.getByText(/전체 1:00.0/)).toBeInTheDocument()
 
     await act(async () => {
       fireEvent.click((await screen.findAllByTestId('video-result'))[1]!)
     })
 
-    expect(screen.getByTestId('video-player')).toHaveAttribute('src', `/media/${REF_B}`)
+    const next = await screen.findByTestId('video-player')
+    await vi.waitFor(() => expect(next.querySelector('source')).toHaveAttribute('src', `/media/${REF_B}/0`))
     expect(screen.getByTestId('video-player')).toHaveAttribute('data-start-sec', '18.5')
     expect(screen.getAllByTestId('video-result')[1]).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows an error when the media cannot be loaded', async () => {
+    await renderSurface(RESULTS, () => Promise.reject(new Error('404')))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('영상을 불러오지 못했습니다.')
+    expect(screen.queryByTestId('video-player')).not.toBeInTheDocument()
+  })
+
+  it('shows an error when no candidate is playable', async () => {
+    await renderSurface(RESULTS)
+    const player = await screen.findByTestId('video-player')
+
+    fireEvent.error([...player.querySelectorAll('source')].at(-1)!)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('재생할 수 있는 형식이 없습니다')
   })
 
   it('reports malformed result data instead of guessing', async () => {
     await renderSurface([{ matchRef: REF_A, startSec: 'soon' }])
 
     expect(await screen.findByRole('alert')).toHaveTextContent('결과 목록 형식이 올바르지 않습니다.')
-  })
-
-  it('does not build a media URL for references the API layer rejects', async () => {
-    const processor = createA2uiProcessor({ mediaUrl: () => null })
-    render(<AgentSurfaces processor={processor} />)
-    await act(async () => {
-      expect(applyMessages(processor, [resultSurface(RESULTS)])).toEqual([])
-    })
-
-    expect(screen.queryByTestId('video-player')).not.toBeInTheDocument()
   })
 })

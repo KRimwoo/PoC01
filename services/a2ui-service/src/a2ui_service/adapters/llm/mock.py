@@ -94,7 +94,7 @@ class MockLlmProvider:
             w.strip() for w in allowed_line.removeprefix(ALLOWED_WORKFLOWS_PREFIX).split(",") if w.strip()
         ]
         workflow = "mock.unlisted.v1" if scenario.name == "invalid_intent" or not allowed else allowed[0]
-        return json.dumps({"workflow": workflow, "query": user_text.strip(), "topK": 5}, ensure_ascii=False)
+        return json.dumps({"workflow": workflow, "query": user_text.strip(), "topK": 8}, ensure_ascii=False)
 
     @staticmethod
     def _compose(request: LlmRequest, scenario: LlmScenario) -> str:

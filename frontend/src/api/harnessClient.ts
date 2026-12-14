@@ -44,6 +44,22 @@ async function postJson<T>(url: string, body: unknown, schema: z.ZodType<T>): Pr
   return parsed.data
 }
 
+const HarnessInfoSchema = z
+  .object({ profile: z.enum(['mock', 'local-ai', 'gpu']), egressPolicy: z.enum(['local-only', 'allowlist', 'public']) })
+  .passthrough()
+
+export type HarnessInfo = z.infer<typeof HarnessInfoSchema>
+
+/** 실행환경 정보 (GET /api/info). 화면에는 프로파일만 쓴다. */
+export async function getHarnessInfo(): Promise<HarnessInfo> {
+  const response = await fetch('/api/info')
+  const parsed = HarnessInfoSchema.safeParse(await response.json().catch(() => undefined))
+  if (!response.ok || !parsed.success) {
+    throw new HarnessError('실행환경 정보를 가져오지 못했습니다.', response.status, 'INVALID_RESPONSE')
+  }
+  return parsed.data
+}
+
 export async function createSession(): Promise<string> {
   return (await postJson('/api/sessions', undefined, SessionCreatedSchema)).sessionId
 }
@@ -81,9 +97,34 @@ export async function submitAction(sessionId: string, action: RendererActionInpu
 
 const MATCH_REF = /^mr_[0-9a-f]{32}$/
 
-/** matchRef → 미디어 URL. 형식이 맞지 않는 참조는 URL을 만들지 않는다. */
-export function mediaUrl(matchRef: string): string | null {
-  return MATCH_REF.test(matchRef) ? `/api/media/${matchRef}` : null
+const MediaSourcesSchema = z
+  .object({
+    durationSec: z.number().positive(),
+    sources: z.array(z.object({ url: z.string(), type: z.string().startsWith('video/') }).strict()).min(1),
+  })
+  .strict()
+
+export type MediaSources = z.infer<typeof MediaSourcesSchema>
+
+/**
+ * matchRef → 재생 후보 목록 (ADR-009). 브라우저가 순서대로 시도한다.
+ * 형식이 맞지 않는 참조는 요청하지 않고, 후보 URL은 같은 matchRef의 Harness 경로만 받아들인다.
+ */
+export async function getMediaSources(matchRef: string): Promise<MediaSources> {
+  if (!MATCH_REF.test(matchRef)) {
+    throw new HarnessError('잘못된 영상 참조입니다.', 0, 'INVALID_REFERENCE')
+  }
+  const url = `/api/media/${matchRef}/sources`
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new HarnessError(`영상 정보를 가져오지 못했습니다: HTTP ${response.status}`, response.status)
+  }
+  const parsed = MediaSourcesSchema.safeParse(await response.json().catch(() => undefined))
+  const prefix = `/api/media/${matchRef}/`
+  if (!parsed.success || parsed.data.sources.some((s) => !(s.url.startsWith(prefix) && /^\d+$/.test(s.url.slice(prefix.length))))) {
+    throw new HarnessError(`Harness 응답 형식 오류: ${url}`, response.status, 'INVALID_RESPONSE')
+  }
+  return parsed.data
 }
 
 // --- SSE (CONTRACTS §1.2) ---

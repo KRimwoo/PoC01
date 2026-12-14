@@ -18,6 +18,14 @@ public sealed class HarnessFactory : WebApplicationFactory<Program>
         File.WriteAllBytes(Path.Combine(VideoRoot, "public", "a.webm"), VideoBytes);
         File.WriteAllBytes(Path.Combine(VideoRoot, "public", "b.webm"), VideoBytes);
         File.WriteAllText(Path.Combine(Root, "secret.txt"), "outside root");
+        WorkRoot = Path.Combine(Root, "work");
+        Directory.CreateDirectory(Path.Combine(WorkRoot, "proxy", "public"));
+        ProxyBytes = [.. Enumerable.Range(0, 500).Select(i => (byte)(255 - (i % 256)))];
+        File.WriteAllBytes(Path.Combine(WorkRoot, "proxy", "public", "b.webm.webm"), ProxyBytes);
+        ManifestPath = Path.Combine(WorkRoot, "media-manifest.json");
+        File.WriteAllText(ManifestPath, TestManifest.Json(
+            TestManifest.Item("public/a.webm", 60, ("source", "public/a.webm", "video/webm; codecs=\"vp9\"", "original")),
+            TestManifest.Item("public/b.webm", 45.5, ("work", "proxy/public/b.webm.webm", "video/webm; codecs=\"vp9, opus\"", "proxy"))));
         _settings = new()
         {
             ["Harness:Profile"] = profile,
@@ -28,6 +36,8 @@ public sealed class HarnessFactory : WebApplicationFactory<Program>
             ["Services:SentrySearchService"] = $"http://{StubServices.SearchHost}",
             ["Storage:DatabasePath"] = Path.Combine(Root, "harness.db"),
             ["Media:VideoRoot"] = VideoRoot,
+            ["Media:WorkRoot"] = WorkRoot,
+            ["Media:ManifestPath"] = ManifestPath,
         };
         configure?.Invoke(_settings);
     }
@@ -39,6 +49,12 @@ public sealed class HarnessFactory : WebApplicationFactory<Program>
     public string VideoRoot { get; }
 
     public byte[] VideoBytes { get; }
+
+    public string WorkRoot { get; }
+
+    public string ManifestPath { get; }
+
+    public byte[] ProxyBytes { get; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

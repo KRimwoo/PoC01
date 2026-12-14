@@ -42,9 +42,11 @@ Core Harness (ASP.NET Core)
 scripts/setup.sh             # 의존성 설치 (lockfile 기준, lockfile 갱신 안 함)
 scripts/verify.sh            # 통합 검증: 빌드·린트·포맷·타입·테스트·아키텍처·계약 드리프트
 scripts/export-contracts.sh  # API 변경 후 contracts/ 갱신 (Harness, 두 Python 서비스)
-scripts/fetch-public-videos.sh   # 공개 테스트 영상 다운로드·해시 검증 (~/.sentrysearchpoc/videos)
+scripts/fetch-public-videos.sh   # 공개 항공 영상 다운로드·해시 검증 (~/.sentrysearchpoc/downloads)
+scripts/build-video-library.sh --library-root ~/.sentrysearchpoc/library   # 다중 포맷 테스트 라이브러리
+scripts/ingest-media.sh mock     # 수집: 재생본·인덱스 사본·media-manifest.json (Harness 기동 전 필수, ADR-009)
 scripts/run-profile.sh mock      # 전체 기동 (sentrysearch-service, a2ui-service, Harness, Vite). Ctrl-C로 종료
-scripts/e2e.sh mock              # 전체 기동 후 Playwright E2E (UC01 수용 기준)
+scripts/e2e.sh mock              # 내려받기·라이브러리·수집 → 전체 기동 → Playwright E2E (UC01 수용 기준)
 ```
 - 프로파일 설정: `config/profiles/<profile>.env`. `mock.env`만 저장소에 있고, `local-ai`·`gpu`는 `.env.example`을 복사해 채운다.
 - mock 시나리오는 URL 쿼리로 지정한다: `http://127.0.0.1:15173/?search=empty&llm=malformed` (CONTRACTS §2.1, §3.1).
@@ -57,7 +59,8 @@ scripts/e2e.sh mock              # 전체 기동 후 Playwright E2E (UC01 수용
 | Node | 22 이상 | 기본 node가 22 미만이면 `NODE22_HOME` 또는 Homebrew `node@22` 탐색 |
 | pnpm | 12.x | |
 | uv | 0.13.x | Python 3.12 자동 관리 |
-| ffmpeg, Ollama | — | 단계 3(local-ai 프로파일)부터 필요 |
+| Ollama | — | 단계 3(local-ai 프로파일)부터 필요 |
+| ffmpeg | — | 설치하지 않는다. sentrysearch-service 패키지(PyAV, imageio-ffmpeg)에 포함 (ADR-009) |
 
 도구 탐색 로직: `scripts/lib/toolchain.sh`.
 

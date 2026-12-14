@@ -8,7 +8,7 @@ import {
   HarnessError,
   cancelGeneration,
   createSession,
-  mediaUrl,
+  getMediaSources,
   startGeneration,
   submitAction,
   subscribeGeneration,
@@ -43,7 +43,7 @@ export function useSearchSession(scenarios?: GenerationScenarios): SearchSession
   const closeRef = useRef<(() => void) | null>(null)
   // processor는 한 번만 만든다. action 처리기는 최신 콜백으로 교체할 수 있도록 dispatcher를 거친다.
   const [relay] = useState(() => new ActionRelay<A2uiAction>())
-  const [processor] = useState(() => createA2uiProcessor({ mediaUrl }, (action) => relay.dispatch(action)))
+  const [processor] = useState(() => createA2uiProcessor({ loadMedia: getMediaSources }, (action) => relay.dispatch(action)))
   const [status, setStatus] = useState<SearchStatus>({ kind: 'idle' })
   const [generationId, setGenerationId] = useState<string | null>(null)
   const [surfaceIds, setSurfaceIds] = useState<string[]>([])

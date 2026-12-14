@@ -15,8 +15,8 @@ stack_load_profile() {
   set +a
   STACK_PROFILE="$profile"
   local required=(POC_DATA_DIR VIDEO_ROOT SENTRYSEARCH_PORT A2UI_PORT HARNESS_PORT FRONTEND_PORT AI_EGRESS_POLICY
-    EMBEDDING_CONFIG LLM_CONFIG A2UI_CATALOGS Harness__Profile Harness__EgressPolicy Services__SentrySearchService
-    Services__A2uiService Storage__DatabasePath Media__VideoRoot)
+    MEDIA_WORK_DIR MEDIA_CONFIG MEDIA_MANIFEST EMBEDDING_CONFIG LLM_CONFIG A2UI_CATALOGS Harness__Profile Harness__EgressPolicy Services__SentrySearchService
+    Services__A2uiService Storage__DatabasePath Media__VideoRoot Media__WorkRoot Media__ManifestPath)
   local name missing=0
   for name in "${required[@]}"; do
     if [[ -z "${!name:-}" ]]; then echo "[stack] 필수 설정 누락: $name ($file)" >&2; missing=1; fi

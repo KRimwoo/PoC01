@@ -3,15 +3,15 @@ from fastapi.testclient import TestClient
 
 
 def test_text_search_returns_fixture_hits_by_score(client: TestClient) -> None:
-    response = client.post("/v1/search/text", json={"query": "착륙 장면", "topK": 3})
+    response = client.post("/v1/search/text", json={"query": "발사대 살수 시험", "topK": 3})
     assert response.status_code == 200
     body = response.json()
-    assert [r["score"] for r in body["results"]] == [0.82, 0.74, 0.61]
+    assert [r["score"] for r in body["results"]] == [0.83, 0.78, 0.71]
     assert body["results"][0] == {
-        "sourceRef": "public/LECU_RWY_27_APP.webm",
-        "startSec": 4.0,
-        "endSec": 10.0,
-        "score": 0.82,
+        "sourceRef": "kennedy/2019-08-10/pad39b-water-flow-drone.mp4",
+        "startSec": 100.0,
+        "endSec": 130.0,
+        "score": 0.83,
     }
     assert body["index"] == {"backend": "mock", "model": "mock", "collection": "mock"}
     assert body["elapsedMs"] >= 0
@@ -19,7 +19,7 @@ def test_text_search_returns_fixture_hits_by_score(client: TestClient) -> None:
 
 def test_min_score_filters_results(client: TestClient) -> None:
     response = client.post("/v1/search/text", json={"query": "q", "topK": 10, "minScore": 0.7})
-    assert [r["score"] for r in response.json()["results"]] == [0.82, 0.74]
+    assert [r["score"] for r in response.json()["results"]] == [0.83, 0.78, 0.71]
 
 
 @pytest.mark.parametrize(

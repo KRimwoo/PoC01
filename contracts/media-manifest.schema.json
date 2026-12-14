@@ -1,0 +1,218 @@
+{
+  "$defs": {
+    "EngineInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "probe": {
+          "title": "Probe",
+          "type": "string"
+        },
+        "transcoder": {
+          "title": "Transcoder",
+          "type": "string"
+        }
+      },
+      "required": [
+        "probe",
+        "transcoder"
+      ],
+      "title": "EngineInfo",
+      "type": "object"
+    },
+    "FileRef": {
+      "additionalProperties": false,
+      "properties": {
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "root": {
+          "enum": [
+            "source",
+            "work"
+          ],
+          "title": "Root",
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "ref"
+      ],
+      "title": "FileRef",
+      "type": "object"
+    },
+    "MediaItem": {
+      "additionalProperties": false,
+      "properties": {
+        "index": {
+          "$ref": "#/$defs/FileRef"
+        },
+        "mtimeNs": {
+          "minimum": 0,
+          "title": "Mtimens",
+          "type": "integer"
+        },
+        "playback": {
+          "items": {
+            "$ref": "#/$defs/PlaybackVariant"
+          },
+          "minItems": 1,
+          "title": "Playback",
+          "type": "array"
+        },
+        "probe": {
+          "$ref": "#/$defs/ProbeInfo"
+        },
+        "sizeBytes": {
+          "minimum": 0,
+          "title": "Sizebytes",
+          "type": "integer"
+        },
+        "sourceRef": {
+          "title": "Sourceref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sourceRef",
+        "sizeBytes",
+        "mtimeNs",
+        "probe",
+        "index",
+        "playback"
+      ],
+      "title": "MediaItem",
+      "type": "object"
+    },
+    "PlaybackVariant": {
+      "additionalProperties": false,
+      "properties": {
+        "mimeType": {
+          "minLength": 1,
+          "title": "Mimetype",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "original",
+            "proxy"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "root": {
+          "enum": [
+            "source",
+            "work"
+          ],
+          "title": "Root",
+          "type": "string"
+        }
+      },
+      "required": [
+        "root",
+        "ref",
+        "mimeType",
+        "role"
+      ],
+      "title": "PlaybackVariant",
+      "type": "object"
+    },
+    "ProbeInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "audioCodec": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Audiocodec"
+        },
+        "container": {
+          "title": "Container",
+          "type": "string"
+        },
+        "durationSec": {
+          "exclusiveMinimum": 0,
+          "title": "Durationsec",
+          "type": "number"
+        },
+        "height": {
+          "exclusiveMinimum": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "startOffsetSec": {
+          "title": "Startoffsetsec",
+          "type": "number"
+        },
+        "videoCodec": {
+          "title": "Videocodec",
+          "type": "string"
+        },
+        "width": {
+          "exclusiveMinimum": 0,
+          "title": "Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "container",
+        "videoCodec",
+        "audioCodec",
+        "width",
+        "height",
+        "durationSec",
+        "startOffsetSec"
+      ],
+      "title": "ProbeInfo",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "configSha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Configsha256",
+      "type": "string"
+    },
+    "engine": {
+      "$ref": "#/$defs/EngineInfo"
+    },
+    "generatedAt": {
+      "title": "Generatedat",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/MediaItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "generatedAt",
+    "configSha256",
+    "engine",
+    "items"
+  ],
+  "title": "MediaManifest",
+  "type": "object"
+}

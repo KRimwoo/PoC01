@@ -1,0 +1,46 @@
+# 검색 대상 영상 라이브러리 구성 (DEPLOYMENT §7, ADR-009).
+# manifest.yaml로 받은 공개 영상을 여러 컨테이너·코덱으로 변환해, 포맷이 섞인 사내 영상 아카이브를 흉내 낸다.
+# 생성: scripts/build-video-library.sh  →  $VIDEO_ROOT/<file>
+#
+# - 변환은 소프트웨어 패키지(imageio-ffmpeg)의 ffmpeg로만 한다. 하드웨어 인코더·가속을 쓰지 않는다.
+# - ffmpegArgs가 null이면 받은 파일을 그대로 복사한다.
+# - expect: 생성 후 PyAV로 확인하는 컨테이너·코덱. 다르면 실패한다.
+# - 변환본은 NASA 퍼블릭 도메인 영상에서만 만든다(Commons CC 라이선스 영상은 원본 그대로 쓴다).
+# - 같은 영상을 두 번 넣지 않는다(검색 결과 중복 방지).
+version: 1
+videos:
+  - id: kennedy-pad39b-water-flow
+    from: ksc-pad39b-water-flow-drone
+    file: kennedy/2019-08-10/pad39b-water-flow-drone.mp4
+    ffmpegArgs: null
+    expect: {container: mp4, videoCodec: h264, audioCodec: aac}
+  - id: michoud-hurricane-ida-damage
+    from: maf-hurricane-ida-damage-drone
+    file: michoud/2021-08-31/hurricane-ida-damage-drone.mov
+    ffmpegArgs: [-c, copy, -f, mov]
+    expect: {container: mov, videoCodec: h264, audioCodec: aac}
+  - id: iss-hurricane-ian-flyover
+    from: iss-hurricane-ian-flyover
+    file: iss/2022-09-26/hurricane-ian-flyover.avi
+    ffmpegArgs: [-c:v, mpeg4, -q:v, "5", -c:a, mp2, -ar, "48000", -b:a, 192k, -f, avi]
+    expect: {container: avi, videoCodec: mpeg4, audioCodec: mp2}
+  - id: stennis-sls-core-stage
+    from: ssc-sls-core-stage-birdseye
+    file: stennis/2021-05-17/sls-core-stage-birdseye.mp4
+    ffmpegArgs: [-c:v, libsvtav1, -preset, "10", -crf, "40", -c:a, aac, -b:a, 128k, -f, mp4]
+    expect: {container: mp4, videoCodec: av1, audioCodec: aac}
+  - id: kennedy-shoreline
+    from: ksc-shoreline-drone
+    file: kennedy/2019-05-24/shoreline-drone.mkv
+    ffmpegArgs: [-c:v, libx265, -preset, ultrafast, -crf, "30", -c:a, aac, -b:a, 128k, -f, matroska]
+    expect: {container: matroska, videoCodec: hevc, audioCodec: aac}
+  - id: kennedy-lc49-wetland
+    from: ksc-lc49-wetland-drone
+    file: kennedy/2021-12-28/lc49-wetland-drone.ts
+    ffmpegArgs: [-c:v, mpeg2video, -q:v, "4", -c:a, mp2, -b:a, 192k, -f, mpegts]
+    expect: {container: mpegts, videoCodec: mpeg2video, audioCodec: mp2}
+  - id: goddard-aerial
+    from: gsfc-goddard-aerial
+    file: goddard/svs14443/aerial-views.webm
+    ffmpegArgs: null
+    expect: {container: webm, videoCodec: vp8, audioCodec: opus}

@@ -25,13 +25,37 @@ public sealed class HealthEndpointTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(new Uri("/no-such-endpoint", UriKind.Relative))).StatusCode);
     }
 
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("not json")]
+    [InlineData("""{"version":1,"generatedAt":"x","configSha256":"x","engine":{"probe":"p","transcoder":"t"},"items":[],"extra":1}""")]
+    public void Invalid_media_manifest_fails_startup(string manifest)
+    {
+        using var factory = new HarnessFactory();
+        File.WriteAllText(factory.ManifestPath, manifest);
+
+        Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public void Manifest_referencing_missing_or_outside_files_fails_startup()
+    {
+        using var factory = new HarnessFactory();
+        File.WriteAllText(factory.ManifestPath, TestManifest.Json(
+            TestManifest.Item("public/a.webm", 10, ("work", "../secret.txt", "video/webm", "proxy")),
+            TestManifest.Item("public/missing.mp4", 10, ("source", "public/a.webm", "video/webm", "original"))));
+
+        var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("2건", ex.ToString(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Missing_required_configuration_fails_startup()
     {
-        using var factory = new HarnessFactory(configure: s => s.Remove("Media:VideoRoot"));
+        using var factory = new HarnessFactory(configure: s => s.Remove("Media:ManifestPath"));
 
         var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
-        Assert.Contains("Media:VideoRoot", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Media:ManifestPath", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

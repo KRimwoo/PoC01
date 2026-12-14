@@ -47,7 +47,13 @@ builder.Services.AddSingleton(sp => new SqliteDatabase(sp.GetRequiredService<IOp
 builder.Services.AddSingleton<SqliteGenerationStore>();
 builder.Services.AddSingleton<IGenerationStore>(sp => sp.GetRequiredService<SqliteGenerationStore>());
 builder.Services.AddSingleton<IMatchRefStore, SqliteMatchRefStore>();
-builder.Services.AddSingleton(sp => new VideoFileResolver(sp.GetRequiredService<IOptions<MediaOptions>>().Value.VideoRoot!));
+builder.Services.AddSingleton(sp =>
+{
+    var media = sp.GetRequiredService<IOptions<MediaOptions>>().Value;
+    return new MediaManifestCatalog(media.ManifestPath!, media.VideoRoot!, media.WorkRoot!);
+});
+builder.Services.AddSingleton<IMediaCatalog>(sp => sp.GetRequiredService<MediaManifestCatalog>());
+builder.Services.AddHostedService<MediaCatalogGuard>();
 
 // 서비스 클라이언트
 builder.Services.AddHttpClient<IUiService, A2uiServiceClient>((sp, c) =>

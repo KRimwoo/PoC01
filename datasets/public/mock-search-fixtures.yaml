@@ -1,19 +1,33 @@
-# Mock 검색 결과 (provider=mock). sourceRef는 영상 루트 기준 상대 경로이며 manifest.yaml의 file과 같다.
-# 구간과 점수는 E2E 검증용 고정값이며 실제 검색 결과가 아니다.
+# Mock 검색 결과 (provider=mock). sourceRef는 영상 라이브러리(VIDEO_ROOT, library.yaml의 file) 기준 상대 경로다.
+# 검색어와 관계없이 항상 이 결과를 돌려준다. 실제 검색 결과가 아니다.
+# 구간은 샘플 프레임으로 확인한 장면 근처로 잡았고(정답 라벨 아님), 점수는 E2E 검증용 임의 고정값이다.
+# 시간은 수집(ingest)이 0초 시작으로 맞춘 시간축 기준이다(ADR-009). 라이브러리의 7개 포맷이 모두 한 번씩 나온다.
 hits:
-  - sourceRef: public/LECU_RWY_27_APP.webm
-    startSec: 4.0
-    endSec: 10.0
-    score: 0.82
-  - sourceRef: public/VIDEO_Helicopter_landing_Cairns_Marina.webm
-    startSec: 18.5
-    endSec: 30.0
-    score: 0.74
-  - sourceRef: public/Aerial_Views_of_Goddard-_Integration_and_Test_Facilities_SVS14443.webm
-    startSec: 32.0
-    endSec: 45.0
-    score: 0.61
-  - sourceRef: public/VIDEO_Helicopter_landing_Cairns_Marina.webm
+  - sourceRef: kennedy/2019-08-10/pad39b-water-flow-drone.mp4   # H.264/MP4 · 발사탑 살수 시험
+    startSec: 100.0
+    endSec: 130.0
+    score: 0.83
+  - sourceRef: michoud/2021-08-31/hurricane-ida-damage-drone.mov   # H.264/MOV · 손상된 공장 지붕
     startSec: 2.0
-    endSec: 9.0
-    score: 0.55
+    endSec: 16.0
+    score: 0.78
+  - sourceRef: iss/2022-09-26/hurricane-ian-flyover.avi   # MPEG-4/AVI · 우주에서 본 허리케인 눈
+    startSec: 190.0
+    endSec: 250.0
+    score: 0.71
+  - sourceRef: stennis/2021-05-17/sls-core-stage-birdseye.mp4   # AV1/MP4 · 엔진 시험 수증기 기둥
+    startSec: 72.0
+    endSec: 95.0
+    score: 0.66
+  - sourceRef: kennedy/2019-05-24/shoreline-drone.mkv   # HEVC/MKV · 해안 모래사장과 파도
+    startSec: 22.0
+    endSec: 40.0
+    score: 0.6
+  - sourceRef: kennedy/2021-12-28/lc49-wetland-drone.ts   # MPEG-2/TS · 습지와 비포장 도로
+    startSec: 20.0
+    endSec: 50.0
+    score: 0.52
+  - sourceRef: goddard/svs14443/aerial-views.webm   # VP8/WebM(원본 직접 재생) · 돔 건물 수직 조감
+    startSec: 70.0
+    endSec: 79.0
+    score: 0.47

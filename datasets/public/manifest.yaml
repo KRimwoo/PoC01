@@ -1,48 +1,121 @@
-# 공개 테스트 영상 목록 (DEPLOYMENT §7). 영상 파일은 Git에 등록하지 않는다.
-# 다운로드: scripts/fetch-public-videos.sh  →  ~/.sentrysearchpoc/videos/public/<file>
-# sha1은 Wikimedia Commons가 공개한 값, sha256은 다운로드 후 계산해 기록한 값이다.
-# 라이선스는 2026-12-14 Commons API(extmetadata)로 확인했다. 사용 시 저작자 표기를 유지한다.
-version: 1
+# 공개 테스트 영상 다운로드 목록 (DEPLOYMENT §7). 영상 파일은 Git에 등록하지 않는다.
+# 다운로드: scripts/fetch-public-videos.sh  →  ~/.sentrysearchpoc/downloads/<file>
+# 이 파일들은 원재료다. 검색 대상 영상 라이브러리는 library.yaml이 이 파일들을 여러 포맷으로 변환해 만든다.
+#
+# 선정 기준 (2026-12-14 사용자 요청): 실제 상공(드론·헬기·우주정거장)에서 촬영한 영상, 코덱 H.264.
+# 출처: NASA Image and Video Library (images.nasa.gov), Wikimedia Commons (gsfc-goddard-aerial). 원본(~orig)은 수백 MB~GB라 NASA가 함께 공개한
+#   ~medium(1280x720) 변환본을 쓴다. ISS 영상은 11분이라 ~small(640x360)을 쓴다.
+# 권리: NASA 제작 미디어는 미국 내 저작권 보호 대상이 아니다. 단 NASA 미디어 사용 지침
+#   (https://www.nasa.gov/nasa-brand-center/images-and-media/)에 따라 NASA 로고·휘장 사용, 보증 암시를 하지 않는다.
+#   각 파일 메타데이터의 UsageTerms를 확인했다. "Restricted Internal Use" 표기가 있는 후보는 제외했다.
+# sha256: NASA는 해시를 공개하지 않는다. 2026-12-14 다운로드 파일에서 계산해 기록했다(이후 변경 검출용).
+# 코덱·해상도·길이: ffprobe로 확인한 값.
+# description: 12장 샘플 프레임으로 확인한 내용. 구간 정답 라벨이 아니다.
+version: 2
 videos:
-  - id: lecu-rwy27-approach
-    file: public/LECU_RWY_27_APP.webm
-    source: https://upload.wikimedia.org/wikipedia/commons/f/f5/LECU_RWY_27_APP.webm
-    page: https://commons.wikimedia.org/wiki/File:LECU_RWY_27_APP.webm
-    license: CC BY-SA 3.0
-    licenseUrl: https://creativecommons.org/licenses/by-sa/3.0
-    author: Marostegui
-    sizeBytes: 2738753
-    sha1: e219efde68588e1ef4a519a07918f9a34f1aa597
-    sha256: 7dcccb8bc179c5b3fe19c347148778d05a812cceab4a9465a8d21c70ad65fc4d
-    durationSec: 11.729
+  - id: ksc-shoreline-drone
+    file: ksc-shoreline-drone.mp4
+    source: https://images-assets.nasa.gov/video/KSC-20190524-MH-MTD01-0001-Drone_Footage_Shoreline_Beach_House_VAB_Pad_41_Pad_39A-3222188/KSC-20190524-MH-MTD01-0001-Drone_Footage_Shoreline_Beach_House_VAB_Pad_41_Pad_39A-3222188~medium.mp4
+    page: https://images.nasa.gov/details/KSC-20190524-MH-MTD01-0001-Drone_Footage_Shoreline_Beach_House_VAB_Pad_41_Pad_39A-3222188
+    title: Drone Footage of Shoreline, Beach House, VAB, SLC-41, SLC-39A
+    credit: NASA Kennedy Space Center
+    license: NASA media (not copyrighted in the U.S.)
+    usageTerms: PAO Approved For Release
+    sizeBytes: 38011704
+    sha256: 80caf0807da122d186244befe2bbc8337f0b4172ddeb48c4ee6abae0f90dc6e4
+    durationSec: 124.2
     resolution: 1280x720
-    container: webm
-    tags: [fixed-wing, approach, runway, landing]
-  - id: cairns-helicopter-landing
-    file: public/VIDEO_Helicopter_landing_Cairns_Marina.webm
-    source: https://upload.wikimedia.org/wikipedia/commons/2/20/VIDEO_Helicopter_landing_Cairns_Marina.webm
-    page: https://commons.wikimedia.org/wiki/File:VIDEO_Helicopter_landing_Cairns_Marina.webm
-    license: CC BY-SA 2.0
-    licenseUrl: https://creativecommons.org/licenses/by-sa/2.0
-    author: John (Flickr)
-    sizeBytes: 10178188
-    sha1: d0c7eacb3bdc537df7df335f01e0ba7e9e6fa9f9
-    sha256: 2304185fd12f28e2031b06397cdbdfe4ff9e39e08430c44b736c044a5be0f792
-    durationSec: 36.81
+    videoCodec: h264
+    description: 드론 촬영. 해안 모래사장과 파도, 관목 지대의 단층 해변 건물, 멀리 보이는 발사대 타워와 조립동.
+    tags: [drone, shoreline, beach, building, launch-pad]
+  - id: ksc-pad39b-water-flow-drone
+    file: ksc-pad39b-water-flow-drone.mp4
+    source: https://images-assets.nasa.gov/video/KSC-20190810-MH-JBP01_0001-IOPSS_Water_Flow_Pad_39B_UAS_Drone-3228688/KSC-20190810-MH-JBP01_0001-IOPSS_Water_Flow_Pad_39B_UAS_Drone-3228688~medium.mp4
+    page: https://images.nasa.gov/details/KSC-20190810-MH-JBP01_0001-IOPSS_Water_Flow_Pad_39B_UAS_Drone-3228688
+    title: IOPSS Water Flow Pad 39B UAS Drone
+    credit: NASA Kennedy Space Center
+    license: NASA media (not copyrighted in the U.S.)
+    usageTerms: PAO Approved for Release
+    sizeBytes: 44602303
+    sha256: 5ead42bd86cc56b6fa479a8c73b842c52edece567e6eef1b014db417228f000f
+    durationSec: 148.466667
     resolution: 1280x720
-    container: webm
-    tags: [rotorcraft, helicopter, landing, hover]
-  - id: nasa-goddard-aerial
-    file: public/Aerial_Views_of_Goddard-_Integration_and_Test_Facilities_SVS14443.webm
+    videoCodec: h264
+    description: 드론 촬영. 39B 발사대의 이동식 발사탑 위에서 내려다본 살수(물 분사) 시험. 물이 쏟아져 내리는 장면.
+    tags: [drone, launch-pad, tower, water, test]
+  - id: ksc-lc49-wetland-drone
+    file: ksc-lc49-wetland-drone.mp4
+    source: https://images-assets.nasa.gov/video/KSC-20211228-MH-MTD01-0001-Launch_Complex_49_Area_DRONE-3294138/KSC-20211228-MH-MTD01-0001-Launch_Complex_49_Area_DRONE-3294138~medium.mp4
+    page: https://images.nasa.gov/details/KSC-20211228-MH-MTD01-0001-Launch_Complex_49_Area_DRONE-3294138
+    title: Launch Complex 49 Area Drone Footage
+    credit: NASA Kennedy Space Center
+    license: NASA media (not copyrighted in the U.S.)
+    usageTerms: PAO Approved for Release
+    sizeBytes: 43210306
+    sha256: e3f1f4fc217a1dab97bd8456f7f18670e99fb9da28a13e46d9c6b0e286be0a67
+    durationSec: 138.176
+    resolution: 1280x720
+    videoCodec: h264
+    description: 드론 촬영. 시설 건설 예정지의 습지와 관목 지대, 곧게 뻗은 비포장 도로, 물웅덩이, 멀리 해안선.
+    tags: [drone, wetland, road, vegetation, coast]
+  - id: maf-hurricane-ida-damage-drone
+    file: maf-hurricane-ida-damage-drone.mp4
+    source: https://images-assets.nasa.gov/video/MAF_20210831_Ida%20Recovery%20drone%20footage/MAF_20210831_Ida%20Recovery%20drone%20footage~medium.mp4
+    page: https://images.nasa.gov/details/MAF_20210831_Ida%20Recovery%20drone%20footage
+    title: Hurricane Ida Recovery Assessments Continue at NASA Michoud
+    credit: NASA Michoud Assembly Facility
+    license: NASA media (not copyrighted in the U.S.)
+    usageTerms: null
+    sizeBytes: 64480930
+    sha256: 2bf024504d3ebb610a53b150a5bde4d425468861ed9590acc0296df6fa8c7673
+    durationSec: 213.781
+    resolution: 1280x720
+    videoCodec: h264
+    description: 드론 촬영. 허리케인 피해를 입은 대형 공장 지붕(찢어진 지붕재), 건물 외벽 손상, 야적장의 잔해와 컨테이너.
+    tags: [drone, damage, roof, factory, hurricane]
+  - id: ssc-sls-core-stage-birdseye
+    file: ssc-sls-core-stage-birdseye.mp4
+    source: https://images-assets.nasa.gov/video/SSC-2021-05-17_-_A_Bird%E2%80%99s-Eye_View-SLS_Core_Stage_at_Stennis/SSC-2021-05-17_-_A_Bird%E2%80%99s-Eye_View-SLS_Core_Stage_at_Stennis~medium.mp4
+    page: https://images.nasa.gov/details/SSC-2021-05-17_-_A_Bird%E2%80%99s-Eye_View-SLS_Core_Stage_at_Stennis
+    title: "A Bird's-Eye View: SLS Core Stage at Stennis"
+    credit: NASA Stennis Space Center (Stennis Video Services)
+    license: NASA media (not copyrighted in the U.S.)
+    usageTerms: null
+    sizeBytes: 46949926
+    sha256: a784facf76f589d9309e9b4e14146dc6bdbb403f771675794d01d8f9679671ca
+    durationSec: 165.133333
+    resolution: 1280x720
+    videoCodec: h264
+    description: 대부분 공중 촬영. 바지선 운송, 시험대 설치, 엔진 연소 시험의 흰 수증기 기둥, 야간 조명 장면. 일부 근접 장면과 자막 포함.
+    tags: [aerial, rocket, test-stand, plume, night, barge]
+  - id: iss-hurricane-ian-flyover
+    file: iss-hurricane-ian-flyover.mp4
+    source: https://images-assets.nasa.gov/video/jsc2022m000241_Expedition_67_Hurricane_Ian_Flyover_220926/jsc2022m000241_Expedition_67_Hurricane_Ian_Flyover_220926~small.mp4
+    page: https://images.nasa.gov/details/jsc2022m000241_Expedition_67_Hurricane_Ian_Flyover_220926
+    title: Expedition 67 International Space Station Flyover of Hurricane Ian - Sept. 26, 2022
+    credit: NASA Johnson Space Center
+    license: NASA media (not copyrighted in the U.S.)
+    usageTerms: null
+    sizeBytes: 127377089
+    sha256: 4cae9a028ab640d6a6b8a7898c33a26de4583c792aab565f3fa38b53351155f7
+    durationSec: 658.966667
+    resolution: 640x360
+    videoCodec: h264
+    description: 국제우주정거장 외부 카메라. 허리케인 이안의 소용돌이 구름과 눈, 지구 곡면, 화면 가장자리의 정거장 구조물과 도킹 우주선.
+    tags: [space, satellite-view, hurricane, clouds, earth]
+  - id: gsfc-goddard-aerial
+    file: gsfc-goddard-aerial.webm
     source: https://upload.wikimedia.org/wikipedia/commons/8/85/Aerial_Views_of_Goddard-_Integration_and_Test_Facilities_%28SVS14443%29.webm
     page: https://commons.wikimedia.org/wiki/File:Aerial_Views_of_Goddard-_Integration_and_Test_Facilities_(SVS14443).webm
+    title: "Aerial Views of Goddard: Integration and Test Facilities (SVS14443)"
+    credit: NASA's Scientific Visualization Studio
     license: Public domain
-    licenseUrl: null
-    author: NASA's Scientific Visualization Studio
+    usageTerms: null
     sizeBytes: 9911834
     sha1: 2cf981419c73ddf1e8d82082dba97f88573772ce
     sha256: 8177164a2efe24498f4e8a47d389814a6550e49ff3309c2d26bbea7c06b7a1b6
     durationSec: 79.965
     resolution: 1920x1080
-    container: webm
-    tags: [aerial, drone-view, facility, flyover]
+    videoCodec: vp8
+    description: 드론 시점 항공 촬영. NASA 고다드 우주비행센터의 시험·조립 시설 건물과 주변 부지.
+    tags: [drone, aerial, facility, buildings]

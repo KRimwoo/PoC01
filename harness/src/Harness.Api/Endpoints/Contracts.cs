@@ -17,3 +17,11 @@ public sealed record RendererAction(string Name, string SurfaceId, string? Sourc
 public sealed record ActionRequest(string SessionId, string SurfaceId, RendererAction Action, JsonObject? DataModel = null);
 
 public sealed record ActionAccepted(string? GenerationId, string? EventsUrl);
+
+/// <param name="DurationSec">0초 시작으로 맞춘 시간축 길이. 모든 후보가 같은 시간축이다 (ADR-009).</param>
+/// <param name="Sources">브라우저가 순서대로 시도할 재생 후보.</param>
+public sealed record MediaSources(double DurationSec, IReadOnlyList<MediaSource> Sources);
+
+/// <param name="Url">Harness 상대 URL. 파일 경로를 포함하지 않는다.</param>
+/// <param name="Type">codecs 매개변수를 포함한 MIME 형식 (HTMLSourceElement.type).</param>
+public sealed record MediaSource(string Url, string Type);

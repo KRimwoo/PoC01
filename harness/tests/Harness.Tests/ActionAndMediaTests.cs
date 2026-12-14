@@ -75,34 +75,74 @@ public sealed class ActionAndMediaTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    private static string FirstMatchRef(string generationId, List<SseEvent> events, int index = 0)
+    {
+        var result = events.Single(e => e.Type == "a2ui.messages" && (string)e.Data["surfaceId"]! == $"result-{generationId}");
+        return (string)result.Data["messages"]![0]!["createSurface"]!["dataModel"]!["results"]![index]!["matchRef"]!;
+    }
+
     [Fact]
-    public async Task Media_is_served_by_match_ref_with_range_support()
+    public async Task Media_sources_list_playback_variants_without_paths()
     {
         using var factory = new HarnessFactory();
         using var client = factory.CreateClient();
         var (_, generationId, events) = await CompletedGenerationAsync(client);
-        var result = events.Single(e => e.Type == "a2ui.messages" && (string)e.Data["surfaceId"]! == $"result-{generationId}");
-        var matchRef = (string)result.Data["messages"]![0]!["createSurface"]!["dataModel"]!["results"]![0]!["matchRef"]!;
+        var matchRef = FirstMatchRef(generationId, events, index: 1);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/media/{matchRef}");
+        var body = await client.GetStringAsync(new Uri($"/api/media/{matchRef}/sources", UriKind.Relative));
+        var sources = JsonNode.Parse(body)!;
+
+        Assert.Equal(45.5, (double)sources["durationSec"]!);
+        var only = Assert.Single(sources["sources"]!.AsArray());
+        Assert.Equal($"/api/media/{matchRef}/0", (string)only!["url"]!);
+        Assert.Equal("video/webm; codecs=\"vp9, opus\"", (string)only["type"]!);
+        Assert.DoesNotContain("public/", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("proxy", body, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task Media_variant_is_served_with_range_support(int hit, bool proxy)
+    {
+        using var factory = new HarnessFactory();
+        using var client = factory.CreateClient();
+        var (_, generationId, events) = await CompletedGenerationAsync(client);
+        var matchRef = FirstMatchRef(generationId, events, hit);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/media/{matchRef}/0");
         request.Headers.Range = new RangeHeaderValue(100, 199);
         using var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
         Assert.Equal("video/webm", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal(factory.VideoBytes[100..200], await response.Content.ReadAsByteArrayAsync());
+        var expected = proxy ? factory.ProxyBytes : factory.VideoBytes;
+        Assert.Equal(expected[100..200], await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task Media_variant_index_out_of_range_is_not_found()
+    {
+        using var factory = new HarnessFactory();
+        using var client = factory.CreateClient();
+        var (_, generationId, events) = await CompletedGenerationAsync(client);
+
+        var response = await client.GetAsync(new Uri($"/api/media/{FirstMatchRef(generationId, events)}/1", UriKind.Relative));
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Theory]
-    [InlineData("mr_ffffffffffffffffffffffffffffffff")]
-    [InlineData("..%2Fsecret.txt")]
-    [InlineData("public%2Fa.webm")]
-    public async Task Unknown_or_path_like_media_reference_is_not_found(string matchRef)
+    [InlineData("mr_ffffffffffffffffffffffffffffffff/sources")]
+    [InlineData("mr_ffffffffffffffffffffffffffffffff/0")]
+    [InlineData("..%2Fsecret.txt/0")]
+    [InlineData("public%2Fa.webm/sources")]
+    public async Task Unknown_or_path_like_media_reference_is_not_found(string path)
     {
         using var factory = new HarnessFactory();
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync(new Uri($"/api/media/{matchRef}", UriKind.Relative));
+        var response = await client.GetAsync(new Uri($"/api/media/{path}", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }

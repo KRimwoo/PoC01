@@ -13,7 +13,10 @@ stack_load_profile "$profile"
 # E2E 실행마다 저장소를 비운다 (이전 실행의 세션·matchRef가 섞이지 않도록).
 rm -f "$Storage__DatabasePath" "$Storage__DatabasePath-wal" "$Storage__DatabasePath-shm"
 
-"$POC_ROOT/scripts/fetch-public-videos.sh" --dest "$VIDEO_ROOT"
+# 공개 영상 내려받기 → 포맷이 섞인 테스트 라이브러리(VIDEO_ROOT) → 수집(재생본·manifest). 모두 결과가 있으면 재사용한다.
+"$POC_ROOT/scripts/fetch-public-videos.sh" --dest "$VIDEO_DOWNLOADS"
+"$POC_ROOT/scripts/build-video-library.sh" --downloads "$VIDEO_DOWNLOADS" --library-root "$VIDEO_ROOT"
+"$POC_ROOT/scripts/ingest-media.sh" "$profile"
 
 trap stack_stop EXIT
 trap 'exit 130' INT TERM

@@ -76,34 +76,47 @@ test('UC01-R2: 결과마다 순위·시간 구간·점수가 검색 응답값대
   await expect(page.getByTestId('search-status')).toHaveText(`완료: 결과 ${hits.length}건`)
 })
 
-test('UC01-R3: 결과를 선택하면 해당 구간 시작 시각부터 재생된다', async ({ page }) => {
+test('UC01-R3: 결과를 선택하면 해당 구간 시작 시각부터 재생된다 (라이브러리의 모든 포맷)', async ({ page }) => {
+  // fixture의 7개 결과는 서로 다른 컨테이너·코덱이다(datasets/public/library.yaml). 수집(ingest)이 만든 재생 후보로
+  // 브라우저가 실제로 프레임을 디코딩하고, 구간 시작 시각으로 이동하는지 본다.
+  test.setTimeout(180_000)
   await search(page, '헬기 착륙 장면')
   await waitCompleted(page)
   const hits = expectedHits()
 
-  for (const index of [1, 2]) {
+  for (const [index, hit] of hits.entries()) {
     await page.getByTestId('video-result').nth(index).click()
     const player = page.getByTestId('video-player')
-    await expect(player).toHaveAttribute('data-start-sec', String(hits[index]!.startSec))
+    await expect(player).toHaveAttribute('data-start-sec', String(hit.startSec))
     // 허용오차 0.5s (USE_CASES UC01-R3). 재생 중이면 시간이 흐르므로 탐색 직후 값을 본다.
-    const position = await player.evaluate(
+    const state = await player.evaluate(
       (video: HTMLVideoElement, start: number) =>
-        new Promise<number>((resolve, reject) => {
+        new Promise<{ position: number; width: number; src: string }>((resolve, reject) => {
           const check = () => {
-            if (video.readyState >= HTMLMediaElement.HAVE_METADATA && Math.abs(video.currentTime - start) <= 0.5) {
-              resolve(video.currentTime)
+            if (
+              video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+              video.videoWidth > 0 &&
+              Math.abs(video.currentTime - start) <= 0.5
+            ) {
+              resolve({ position: video.currentTime, width: video.videoWidth, src: video.currentSrc })
               return true
             }
             return false
           }
           if (check()) return
-          const timer = setTimeout(() => reject(new Error(`currentTime=${video.currentTime}, error=${video.error?.code}`)), 15_000)
-          video.addEventListener('seeked', () => check() && clearTimeout(timer))
-          video.addEventListener('loadedmetadata', () => check() && clearTimeout(timer))
+          const timer = setTimeout(
+            () => reject(new Error(`currentTime=${video.currentTime}, readyState=${video.readyState}, error=${video.error?.code}`)),
+            30_000,
+          )
+          for (const name of ['seeked', 'loadeddata', 'timeupdate']) {
+            video.addEventListener(name, () => check() && clearTimeout(timer))
+          }
         }),
-      hits[index]!.startSec,
+      hit.startSec,
     )
-    expect(Math.abs(position - hits[index]!.startSec)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(state.position - hit.startSec), `결과 ${index + 1}`).toBeLessThanOrEqual(0.5)
+    expect(state.width, `결과 ${index + 1} 디코딩`).toBeGreaterThan(0)
+    expect(state.src).toMatch(/\/api\/media\/mr_[0-9a-f]{32}\/\d+$/)
   }
 })
 
@@ -118,18 +131,27 @@ test('UC01-R4: 재생 참조는 이 Generation에서 발급된 matchRef뿐이며
   const issued = new Set(JSON.stringify(debug.events).match(/mr_[0-9a-f]{32}/g) ?? [])
   expect(issued.size).toBe(expectedHits().length)
 
-  const src = await page.getByTestId('video-player').getAttribute('src')
-  expect(src).toMatch(/^\/api\/media\/mr_[0-9a-f]{32}$/)
-  expect(issued.has(src!.slice('/api/media/'.length))).toBe(true)
+  const matchRef = await page.getByTestId('video-player').getAttribute('data-match-ref')
+  expect(matchRef).toMatch(/^mr_[0-9a-f]{32}$/)
+  expect(issued.has(matchRef!)).toBe(true)
 
-  const media = await page.request.get(src!, { headers: { Range: 'bytes=0-1023' } })
-  expect(media.status()).toBe(206)
-  expect(media.headers()['content-type']).toBe('video/webm')
+  const sources = (await (await page.request.get(`/api/media/${matchRef}/sources`)).json()) as {
+    sources: { url: string; type: string }[]
+  }
+  for (const source of sources.sources) {
+    expect(source.url).toMatch(new RegExp(`^/api/media/${matchRef}/\\d+$`))
+    const media = await page.request.get(source.url, { headers: { Range: 'bytes=0-1023' } })
+    expect(media.status()).toBe(206)
+    expect(media.headers()['content-type']).toBe(source.type.split(';')[0])
+  }
 
   const html = await page.content()
-  expect(html).not.toContain('.webm')
-  expect(html).not.toContain('public/')
-  expect((await page.request.get('/api/media/mr_ffffffffffffffffffffffffffffffff')).status()).toBe(404)
+  for (const leaked of ['.mp4', '.mkv', '.mov', '.webm"', 'kennedy/', 'proxy/', 'library', 'media-work']) {
+    expect(html).not.toContain(leaked)
+  }
+  for (const path of ['sources', '0']) {
+    expect((await page.request.get(`/api/media/mr_ffffffffffffffffffffffffffffffff/${path}`)).status()).toBe(404)
+  }
 })
 
 test('UC01-R8: 검색어 수정 Action으로 새 검색이 실행된다', async ({ page }) => {

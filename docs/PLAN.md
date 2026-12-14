@@ -54,6 +54,18 @@
 완료 조건: UC01-R5~R7 및 SSE/취소 테스트 통과, 계약 테스트가 mock·real(MLX) 양쪽 통과.
 검증 명령: `scripts/e2e.sh mock && scripts/contract-test.sh local-ai`
 
+진행 (2026-12-14):
+- ✅ 선행 작업 1 — 실제 항공 영상과 다중 포맷 재생 (사용자 요구, ADR-009)
+  - 테스트 영상을 NASA·Commons 항공 촬영 공개 영상 7개로 교체하고, 7개 컨테이너·코덱 조합 라이브러리를 만든다(DEPLOYMENT §7).
+  - 수집 도구(sentrysearch-service): PyAV 검사, 패키지 ffmpeg 변환(하드웨어 가속 없음, 소프트웨어 인코더 허용 목록), `media-manifest.json`과 계약 스키마.
+  - Harness: manifest 기동 검증, `/api/media/{matchRef}/sources`·`/{index}`, `MEDIA_NOT_PREPARED`.
+  - Frontend: `<source>` 후보 재생, 재생 불가·로드 실패 표시.
+  - E2E: Playwright 고정 Chromium(시스템 Chrome 의존 제거). UC01-R3이 7개 포맷 모두에서 디코딩(`videoWidth > 0`)과 구간 시작 이동(±0.5 s)을 확인. `scripts/e2e.sh mock` 5/5 통과.
+- ✅ 선행 작업 2 — UI 개선: 다크 테마(`--a2ui-*` 변수), 프로파일 배지와 mock 안내, 진행 단계 표시, 결과 카드(순위·구간·점수 막대), 플레이어 구간 표시·다시 재생, 목록·플레이어 가로 배치(좁은 화면에서 세로).
+- 테스트 수: Harness 64, sentrysearch-service 60, a2ui-service 37, py-common 17, frontend 31. `scripts/verify.sh` 통과.
+- 관찰: Harness `Cancel_stops_running_generation`이 1회 실패 후 재실행 3회·verify 2회에서 통과했다. 타이밍 의존 가능성이 있어 단계 3 SSE/취소 작업에서 원인을 확인한다.
+- 다음: `local-ai` 프로파일(SentrySearch MLX가 수집 인덱스 사본을 인덱싱, manifest로 sourceRef 복원, Ollama), UC01-R5~R7 E2E.
+
 ## 단계 4 — Linux 최초 이전
 작업: `scripts/linux-discovery.sh`(읽기 전용) → 조사 기록 → 재사용/배포 결정(ADR) → gpu 프로파일 기동.
 완료 조건: 실제 vLLM + SentrySearch로 UC01 영상 재생, 계약 테스트 real 통과, 가드 테스트 통과.
@@ -74,6 +86,8 @@ UC02 → UC04 → UC08. 각각 USE_CASES 요구사항 E2E 통과 후 비교 실�
 - 테스트 영상은 공개 라이선스 영상으로 확보(DEPLOYMENT §7).
 
 ## 미결 사항
-1. 단계 3에서 설치: Ollama, ffmpeg, SentrySearch(`mlx` extra, commit 고정).
+1. 단계 3에서 설치: Ollama, SentrySearch(`mlx` extra, commit 고정). ffmpeg는 패키지 포함(ADR-009).
+4. [확인 필요] 패키지 FFmpeg(GPL 빌드)의 사내 배포 정책 적합성 (ADR-009).
+5. [확인 필요] Linux Chromium의 VP9/Opus 재생 (단계 4).
 2. Linux 세부(단계 4 조사로 확인): vLLM 버전·모델·포트·기동 인자, GPU 할당, Docker 가능 여부, 사내 모델 경로.
 3. ADR-006 미확인 항목 실측(단계 3·4).

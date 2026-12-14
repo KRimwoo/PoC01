@@ -21,7 +21,8 @@
 | GET | `/api/generations/{id}/events` | SSE 스트림 (`Last-Event-ID` 지원) |
 | POST | `/api/generations/{id}/cancel` | 취소 → 202, 이미 종료됨 → 409 `ALREADY_FINISHED` |
 | POST | `/api/actions` | `{sessionId, surfaceId, action: {name, surfaceId, sourceComponentId?, timestamp?, context?}, dataModel?}` → 202 `{generationId, eventsUrl}` (새 Generation이 없으면 둘 다 null) |
-| GET | `/api/media/{matchRef}` | 영상 바이트, HTTP Range 지원(206). 미발급·만료·형식 오류 참조는 404 |
+| GET | `/api/media/{matchRef}/sources` | 재생 후보 `{durationSec, sources: [{url, type}]}` (ADR-009). `url`은 `/api/media/{matchRef}/{index}`, `type`은 codecs 포함 MIME. 미발급·만료·형식 오류 참조는 404 |
+| GET | `/api/media/{matchRef}/{index}` | 후보 영상 바이트, HTTP Range 지원(206). 범위 밖 index는 404 |
 | GET | `/api/debug/generations/{id}` | Debug Inspector용: 상태·intent·진단·이벤트. `Harness:EnableDebugEndpoints=true`일 때만, 아니면 404 |
 | GET | `/api/info` | 프로파일, 기동 시 확인한 두 서비스의 `/v1/info` |
 | GET | `/health/live`, `/health/ready` | ready는 기동 가드(ServiceGuard) 통과 후 200 |
@@ -51,7 +52,7 @@ Surface 규칙
 - 결과 Surface `result-{generationId}`: 검증을 통과한 메시지만 보낸다.
 - Renderer는 현재 Generation의 Surface만 표시한다.
 
-실패 코드 (`generation.failed.code`): `INTENT_FAILED`, `INTENT_REJECTED`(허용 목록 밖 workflow, 범위 밖 query/topK), `SEARCH_FAILED`, `SEARCH_RESPONSE_INVALID`(계약 위반, 안전하지 않은 sourceRef, startSec > endSec 등), `COMPOSE_FAILED`, `UI_REFERENCE_INVALID`, `INTERNAL_ERROR`.
+실패 코드 (`generation.failed.code`): `INTENT_FAILED`, `INTENT_REJECTED`(허용 목록 밖 workflow, 범위 밖 query/topK), `SEARCH_FAILED`, `SEARCH_RESPONSE_INVALID`(계약 위반, 안전하지 않은 sourceRef, startSec > endSec 등), `COMPOSE_FAILED`, `UI_REFERENCE_INVALID`, `MEDIA_NOT_PREPARED`(검색된 영상이 수집 manifest에 없음, ADR-009), `INTERNAL_ERROR`.
 
 ## 2. Harness ↔ a2ui-service (`contracts/a2ui-service.openapi.json`)
 서비스는 무상태. 필요한 문맥은 요청에 모두 포함.
@@ -120,3 +121,15 @@ compose 처리 (ADR-008)
 | events | generationId, seq, type, payload(JSON), createdAt |
 | match_refs | matchRef, generationId, sessionId, sourceRef, startSec, endSec, score, indexInfo, expiresAt |
 | surface_snapshots | sessionId, surfaceId, revision, messages(JSON), catalogVersions |
+
+## 7. 영상 수집 manifest (`contracts/media-manifest.schema.json`, ADR-009)
+- 생산자: sentrysearch-service 수집 도구(`scripts/ingest-media.sh <profile>`). 소비자: Harness(기동 시 1회 읽고 검증), [단계 3] sentrysearch-service real provider.
+- 원천은 pydantic 모델 `sentrysearch_service.domain.media.MediaManifest`다. `scripts/export-contracts.sh`가 스키마를 내보내고, pytest가 드리프트를 검사한다.
+- 주요 필드: `version`(현재 1), `configSha256`(수집 설정 지문), `engine`(PyAV·imageio-ffmpeg 버전), `items[]`.
+  - `items[].sourceRef`: 원본 루트 기준 상대 경로(검색 결과의 `sourceRef`와 같은 값).
+  - `items[].probe`: 컨테이너, 표준 코덱 이름(예: `av1`, 디코더 이름 아님), 해상도, 길이, 원본 시작 오프셋.
+  - `items[].index`: SentrySearch가 인덱싱할 파일 `{root: source|work, ref}`.
+  - `items[].playback[]`: 재생 후보 `{root, ref, mimeType, role: original|proxy}`. 순서대로 브라우저가 시도한다.
+- 모든 파생본의 시간축은 0초 시작이다. 검색 결과 구간은 원본·후보 모두에 같은 값으로 적용한다.
+- Harness 검증: 알 수 없는 필드·필수 필드 누락, 안전하지 않은 경로, 루트 밖(링크 포함)·없는 파일, 중복 `sourceRef`, 길이 ≤ 0, 후보 없음 → 기동 실패.
+

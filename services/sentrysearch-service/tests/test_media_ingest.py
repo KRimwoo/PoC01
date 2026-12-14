@@ -1,0 +1,88 @@
+"""수집 통합 테스트: 패키지 ffmpeg로 만든 짧은 합성 영상으로 실제 변환까지 실행한다."""
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from sentrysearch_service.adapters import media_tools
+from sentrysearch_service.adapters.media_ingest import IngestSetupError, ingest
+from sentrysearch_service.domain.media import MediaConfig, MediaManifest
+from sentrysearch_service.ingest_media import manifest_schema
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def make_video(path: Path, video_args: list[str], audio: bool = True) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    args = [media_tools.ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y"]
+    args += ["-f", "lavfi", "-i", "testsrc2=size=320x240:rate=15:duration=2"]
+    if audio:
+        args += [
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2",
+            "-c:a",
+            "libopus" if path.suffix == ".webm" else "aac",
+        ]
+    args += [*video_args, "-shortest", str(path)]
+    subprocess.run(args, check=True)
+
+
+@pytest.fixture(scope="module")
+def config() -> MediaConfig:
+    return MediaConfig.model_validate(
+        yaml.safe_load((ROOT / "config/media/default.yaml").read_text(encoding="utf-8"))
+    )
+
+
+@pytest.fixture
+def library(tmp_path: Path) -> Path:
+    src = tmp_path / "src"
+    make_video(src / "cam1/clip.mkv", ["-c:v", "mpeg4"])
+    make_video(src / "cam2/clip.webm", ["-c:v", "libvpx", "-deadline", "realtime"])
+    (src / "notes.txt").write_text("not a video")
+    (src / "broken.mp4").write_bytes(b"not really an mp4")
+    return src
+
+
+def test_ingest_builds_playback_and_index_copies(tmp_path: Path, library: Path, config: MediaConfig) -> None:
+    work, manifest_path = tmp_path / "work", tmp_path / "work" / "media-manifest.json"
+    report = ingest(library, work, manifest_path, config, log=lambda _: None)
+
+    assert sorted(report.processed) == ["cam1/clip.mkv", "cam2/clip.webm"]
+    assert list(report.failed) == ["broken.mp4"]  # 읽을 수 없는 파일은 실패로 보고하고 manifest에서 뺀다
+
+    manifest = MediaManifest.model_validate_json(manifest_path.read_text(encoding="utf-8"))
+    items = {i.source_ref: i for i in manifest.items}
+    mkv = items["cam1/clip.mkv"]
+    assert [(p.role, p.ref) for p in mkv.playback] == [("proxy", "proxy/cam1/clip.mkv.webm")]
+    proxy = media_tools.probe(work / mkv.playback[0].ref)
+    assert (proxy.container, proxy.video_codec, proxy.audio_codec) == ("webm", "vp9", "opus")
+    index = media_tools.probe(work / mkv.index.ref)
+    assert (index.container, index.audio_codec) == ("mp4", None)
+
+    webm = items["cam2/clip.webm"]
+    assert [(p.root, p.role) for p in webm.playback] == [("source", "original")]
+    assert manifest.engine.transcoder.startswith("imageio-ffmpeg ")
+
+
+def test_second_run_reuses_results(tmp_path: Path, library: Path, config: MediaConfig) -> None:
+    work = tmp_path / "work"
+    ingest(library, work, work / "m.json", config, log=lambda _: None)
+    again = ingest(library, work, work / "m.json", config, log=lambda _: None)
+    assert again.processed == []
+    assert sorted(again.reused) == ["cam1/clip.mkv", "cam2/clip.webm"]
+
+
+def test_work_dir_inside_source_is_rejected(library: Path, config: MediaConfig) -> None:
+    with pytest.raises(IngestSetupError):
+        ingest(library, library / "work", library / "m.json", config, log=lambda _: None)
+
+
+def test_manifest_schema_matches_committed_contract() -> None:
+    committed = json.loads((ROOT / "contracts/media-manifest.schema.json").read_text(encoding="utf-8"))
+    assert committed == manifest_schema(), "scripts/export-contracts.sh로 계약을 갱신하라"

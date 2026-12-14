@@ -10,6 +10,7 @@ namespace Harness.Core.Video;
 public sealed class VideoSearchWorkflow(
     IVideoSearchService search,
     IMatchRefStore matchRefs,
+    IMediaCatalog media,
     VideoWorkflowOptions options,
     TimeProvider clock) : IWorkflow
 {
@@ -32,6 +33,15 @@ public sealed class VideoSearchWorkflow(
         }
 
         VideoResultValidator.Validate(response, intent.TopK);
+        var unprepared = response.Results.Select(r => r.SourceRef).Where(r => media.Find(r) is null).Distinct().ToList();
+        if (unprepared.Count > 0)
+        {
+            // 다른 영상으로 바꾸거나 빼지 않는다: 인덱스와 수집 결과가 어긋난 설정 오류다 (CLAUDE.md §5).
+            throw new WorkflowFailureException(
+                VideoFailureCodes.MediaNotPrepared,
+                $"검색된 영상 {unprepared.Count}건이 재생 준비(수집)되지 않았습니다. scripts/ingest-media.sh를 실행하세요.");
+        }
+
         var issued = await IssueMatchRefsAsync(context.Generation, response, ct).ConfigureAwait(false);
 
         await context.SetStateAsync(GenerationState.Composing, "결과 화면 구성", ct).ConfigureAwait(false);

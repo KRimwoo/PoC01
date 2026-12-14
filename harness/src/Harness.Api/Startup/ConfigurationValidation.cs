@@ -27,6 +27,8 @@ internal static class ConfigurationValidation
             .ValidateOnStart();
         services.AddOptions<MediaOptions>().Bind(configuration.GetSection(MediaOptions.SectionName))
             .Validate(o => !string.IsNullOrWhiteSpace(o.VideoRoot), "Media:VideoRoot 설정이 필요하다.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.WorkRoot), "Media:WorkRoot 설정이 필요하다.")
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ManifestPath), "Media:ManifestPath 설정이 필요하다.")
             .ValidateOnStart();
     }
 

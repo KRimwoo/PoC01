@@ -47,6 +47,7 @@ COMPOSE_INSTRUCTIONS = (
     "never invent matchRef values. Put the results array in the data model at /results,\n"
     "show them with VideoResultList bound to /results and /selection, and show a VideoPlayer bound to\n"
     "/selection. Initialize /selection with the first result's {matchRef, startSec, endSec}.\n"
+    "Place the VideoResultList and the VideoPlayer side by side in one Row (list first).\n"
     "Add a TextField bound to /refine/query (initialized with the query) and a Button whose action is\n"
     f'Event("{REFINE_ACTION}", {{query: $/refine/query}}).\n'
     "If there are no results, show a short message and the refine controls only."
@@ -87,8 +88,9 @@ def result_express(surface_id: str, query: str, results: Sequence[ResultItem]) -
             f"title = Text({express_string(f'검색 결과 {len(results)}건')})",
             "result_list = VideoResultList($/results, $/selection)",
             "player = VideoPlayer($/selection)",
+            "result_row = Row([result_list, player])",
         ]
-        body = ["title", "result_list", "player"]
+        body = ["title", "result_row"]
     else:
         lines.append(
             f"title = Text({express_string('검색 결과가 없습니다. 검색어를 바꿔 다시 검색하세요.')})"

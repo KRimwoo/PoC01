@@ -27,6 +27,8 @@ config/
 | `LLM_PROFILE`, `EMBEDDING_PROFILE` | 사용할 설정 파일 이름 |
 | `AI_EGRESS_POLICY` | `local-only` / `allowlist` / `public` |
 | `AI_ALLOWED_HOSTS` | allowlist 모드의 허용 호스트 |
+| `VIDEO_ROOT` | 원본 영상 루트(읽기 전용) |
+| `MEDIA_WORK_DIR`, `MEDIA_MANIFEST`, `MEDIA_CONFIG` | 수집 결과 위치와 수집 설정 (ADR-009). Harness 설정 `Media__VideoRoot`, `Media__WorkRoot`, `Media__ManifestPath` |
 | `HARNESS_URL`, `A2UI_SERVICE_URL`, `SENTRYSEARCH_SERVICE_URL` | 서비스 주소 |
 
 ### 2.2 LLM 설정 스키마 (a2ui-service 소유, 초안)
@@ -117,27 +119,41 @@ Python 환경:
   - (b) 같은 commit으로 별도 venv 구성
 - ChromaDB 동시 접근(기존 CLI와 Wrapper가 같은 경로를 쓸 때)의 안전성은 [확인 필요]다.
 
-## 7. 공개 테스트 영상 (현재 단계)
-- 사용 조건: 라이선스가 명확한 공개 영상만 쓴다(퍼블릭 도메인, CC0, CC BY 등). 영상 파일은 Git에 등록하지 않는다.
-- 선정 영상 (2026-12-14, `datasets/public/manifest.yaml`). 라이선스는 Commons API로 확인했다. Playwright Chromium에서 H.264 재생이 보장되지 않아 WebM을 골랐다.
+## 7. 공개 테스트 영상과 수집 (현재 단계)
+- 사용 조건: 권리가 명확한 공개 영상만 쓴다. 영상 파일과 파생본은 Git에 등록하지 않는다.
+- 사용자 요구(2026-12-14): 실제 상공에서 찍은 영상(드론·헬기·위성·ISS), 여러 포맷 지원, 특정 브라우저·하드웨어·시스템 도구 비의존(ADR-009).
 
-  | id | 내용 | 라이선스 | 길이 |
-  |---|---|---|---|
-  | `lecu-rwy27-approach` | 고정익 활주로 27 접근 | CC BY-SA 3.0 (Marostegui) | 11.729 s |
-  | `cairns-helicopter-landing` | 헬기 착륙 | CC BY-SA 2.0 (John, Flickr) | 36.81 s |
-  | `nasa-goddard-aerial` | NASA Goddard 시설 항공 촬영 | Public domain (NASA SVS) | 79.965 s |
+### 7.1 원재료 (`datasets/public/manifest.yaml`, `scripts/fetch-public-videos.sh`)
+| id | 내용 | 출처·권리 | 길이(s) |
+|---|---|---|---|
+| `ksc-shoreline-drone` | KSC 해안 드론 | NASA Image and Video Library | 124.2 |
+| `ksc-pad39b-water-flow-drone` | 39B 발사대 살수 시험 드론 | NASA | 148.47 |
+| `ksc-lc49-wetland-drone` | LC-49 습지 드론 | NASA | 138.18 |
+| `maf-hurricane-ida-damage-drone` | 허리케인 아이다 피해 공장(미추드) 드론 | NASA | 213.78 |
+| `ssc-sls-core-stage-birdseye` | SLS 코어 스테이지 시험 조감 | NASA | 165.13 |
+| `iss-hurricane-ian-flyover` | ISS에서 본 허리케인 이언 | NASA | 658.97 |
+| `gsfc-goddard-aerial` | 고다드 시설 항공 촬영 | Wikimedia Commons, Public domain (NASA SVS) | 79.97 |
 
-- 다운로드는 upload.wikimedia.org만 허용하고, 크기·sha1·sha256을 검증한다. 요청 User-Agent는 개인 정보 없는 일반 값이다.
-- mock 프로파일의 검색 결과(`datasets/public/mock-search-fixtures.yaml`)는 이 영상들의 고정 구간이며 실제 검색 결과가 아니다.
-- 기타 후보 출처:
-  - NASA Image and Video Library: 비행시험·항공기·드론 영상. NASA 미디어는 일반적으로 저작권 제한이 없으나 예외가 있으므로 항목별로 확인한다.
-  - Wikimedia Commons: 드론·항공 영상, 파일별 라이선스 표기.
-- `datasets/public/manifest.yaml`(Git 등록)에 항목별로 기록한다: 출처 URL, 라이선스, 저작자 표기, sha256, 길이, 해상도, 코덱, 용도 태그(UC01 질의 매핑).
-- `scripts/fetch-public-videos.sh`가 manifest를 읽어 다운로드하고 sha256을 검증한다. 저장 위치는 Git 밖(`~/.sentrysearchpoc/videos`).
-- [단계 3] 질의 세트와 정답 라벨(구간)은 직접 작성해 `datasets/public/queries.yaml`에 둔다. 이는 Recall@K 등 검색 엔진 평가와 UI 평가를 분리하기 위한 기준 데이터다.
+- NASA 미디어 이용 지침: https://www.nasa.gov/nasa-brand-center/images-and-media/ . 메타데이터(XMP UsageTerms)에 "Restricted Internal Use" 표기가 있는 후보는 제외했다.
+- 다운로드는 `images-assets.nasa.gov`, `upload.wikimedia.org`만 허용하고 크기·sha256(있으면 sha1)을 검증한다. NASA는 해시를 공개하지 않으므로 sha256은 2026-12-14에 내려받은 파일로 기록했다. 저장 위치: `~/.sentrysearchpoc/downloads`.
+
+### 7.2 다중 포맷 테스트 라이브러리 (`datasets/public/library.yaml`, `scripts/build-video-library.sh`)
+- 원재료를 패키지 ffmpeg로 서로 다른 컨테이너·코덱으로 만들어 `VIDEO_ROOT`(mock 기본 `~/.sentrysearchpoc/library`)에 둔다. 결과는 PyAV로 검사해 `expect`와 다르면 실패한다.
+- 구성: H.264/MP4, H.264/MOV, MPEG-4 Part 2/AVI(+MP2), AV1/MP4, HEVC/MKV, MPEG-2/TS(+MP2), VP8/WebM(원본).
+- 사내 전환 시 이 단계는 없다. `VIDEO_ROOT`를 사내 영상 루트(읽기 전용)로 바꾼다.
+
+### 7.3 수집 (`scripts/ingest-media.sh <profile>`, ADR-009)
+- 입력 `VIDEO_ROOT`(읽기 전용), 출력 `MEDIA_WORK_DIR`(재생본·인덱스 사본, `VIDEO_ROOT` 밖이어야 함)와 `MEDIA_MANIFEST`. 설정 `MEDIA_CONFIG`(`config/media/default.yaml`).
+- 종료 코드: 0 성공, 1 일부 파일 실패(manifest에서 제외하고 목록 출력), 2 설정 오류.
+- Harness는 기동 시 manifest를 검증한다. 수집하지 않고 기동하면 Harness가 기동을 거부한다.
+- `scripts/e2e.sh mock`은 내려받기 → 라이브러리 → 수집 → 스택 기동 순서로 실행하고, 이미 있는 결과는 재사용한다.
+
+### 7.4 mock 검색 결과
+- `datasets/public/mock-search-fixtures.yaml`: 라이브러리 7개 포맷에서 한 구간씩, 검색어와 무관한 고정 결과다. 구간은 샘플 프레임으로 장면을 확인해 정했고 정답 라벨이 아니다.
+- [단계 3] 질의 세트와 정답 라벨(구간)은 `datasets/public/queries.yaml`에 직접 작성한다.
 
 ## 8. macOS 개발 환경 준비 (단계 1, 승인 후 실행)
-필요 도구: .NET 10 SDK, Node 22 LTS, pnpm, uv(Python 3.12 관리), ffmpeg(실제 SentrySearch 사용 시), Ollama(local-ai 프로파일, 선택).
+필요 도구: .NET 10 SDK, Node 22 LTS, pnpm, uv(Python 3.12 관리), Ollama(local-ai 프로파일, 선택). ffmpeg는 설치하지 않는다: sentrysearch-service의 Python 패키지(PyAV, imageio-ffmpeg)에 포함되어 있다(ADR-009).
 
 ## 9. Linux 이전 절차 (단계 4)
 1. **읽기 전용 조사** `scripts/linux-discovery.sh` (변경 명령 없음):

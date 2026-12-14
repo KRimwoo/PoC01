@@ -60,7 +60,7 @@ public sealed class VideoFileResolver
     private bool IsUnderRoot(string fullPath) =>
         fullPath.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
-    private static string ExpandHome(string path) =>
+    public static string ExpandHome(string path) =>
         path.StartsWith("~/", StringComparison.Ordinal)
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path[2..])
             : path;

@@ -8,6 +8,9 @@ for pair in "sentrysearch-service:sentrysearch_service" "a2ui-service:a2ui_servi
   (cd "$ROOT/services/$svc" && uv run --frozen python -m "$pkg.export_openapi") > "$ROOT/contracts/$svc.openapi.json"
   echo "updated contracts/$svc.openapi.json"
 done
+(cd "$ROOT/services/sentrysearch-service" && uv run --frozen python -m sentrysearch_service.ingest_media --print-schema) \
+  > "$ROOT/contracts/media-manifest.schema.json"
+echo "updated contracts/media-manifest.schema.json"
 (cd "$ROOT/harness" && HARNESS_UPDATE_CONTRACT=1 dotnet test Harness.slnx --nologo --verbosity quiet \
   --filter "FullyQualifiedName~ContractDriftTests" >/dev/null)
 echo "updated contracts/harness.openapi.json"

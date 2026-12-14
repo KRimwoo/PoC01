@@ -11,7 +11,7 @@ const definition = JSON.parse(
 ) as CatalogDefinition
 
 describe('video catalog consistency', () => {
-  const catalog = createVideoCatalog({ mediaUrl: () => null })
+  const catalog = createVideoCatalog({ loadMedia: () => Promise.reject(new Error('unused')) })
 
   it('uses the same catalogId', () => {
     expect(catalog.id).toBe(definition.catalogId)

@@ -1,4 +1,4 @@
-import { mediaUrl, parseGenerationEvent } from './harnessClient'
+import { getMediaSources, HarnessError, parseGenerationEvent } from './harnessClient'
 
 const GEN = 'gen_1'
 
@@ -25,10 +25,43 @@ describe('parseGenerationEvent', () => {
   })
 })
 
-describe('mediaUrl', () => {
-  it('builds URLs only for well-formed matchRefs', () => {
-    expect(mediaUrl(`mr_${'0'.repeat(32)}`)).toBe(`/api/media/mr_${'0'.repeat(32)}`)
-    expect(mediaUrl('../secret')).toBeNull()
-    expect(mediaUrl('public/a.webm')).toBeNull()
+describe('getMediaSources', () => {
+  const REF = `mr_${'0'.repeat(32)}`
+  const respond = (body: unknown, status = 200) =>
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), { status }))
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('returns validated playback candidates for the matchRef', async () => {
+    const fetchSpy = respond({ durationSec: 60, sources: [{ url: `/api/media/${REF}/0`, type: 'video/webm; codecs="vp9"' }] })
+
+    await expect(getMediaSources(REF)).resolves.toEqual({
+      durationSec: 60,
+      sources: [{ url: `/api/media/${REF}/0`, type: 'video/webm; codecs="vp9"' }],
+    })
+    expect(fetchSpy).toHaveBeenCalledWith(`/api/media/${REF}/sources`)
+  })
+
+  it('does not request malformed references', async () => {
+    const fetchSpy = respond({})
+    await expect(getMediaSources('../secret')).rejects.toBeInstanceOf(HarnessError)
+    await expect(getMediaSources('public/a.webm')).rejects.toBeInstanceOf(HarnessError)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['foreign url', { durationSec: 60, sources: [{ url: 'https://evil.example/x.mp4', type: 'video/mp4' }] }],
+    ['other matchRef', { durationSec: 60, sources: [{ url: `/api/media/mr_${'1'.repeat(32)}/0`, type: 'video/mp4' }] }],
+    ['path-like index', { durationSec: 60, sources: [{ url: `/api/media/${REF}/../x`, type: 'video/mp4' }] }],
+    ['no sources', { durationSec: 60, sources: [] }],
+    ['unknown field', { durationSec: 60, sources: [{ url: `/api/media/${REF}/0`, type: 'video/mp4' }], path: '/x' }],
+  ])('rejects %s', async (_, body) => {
+    respond(body)
+    await expect(getMediaSources(REF)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' })
+  })
+
+  it('reports HTTP errors', async () => {
+    respond({ detail: 'x' }, 404)
+    await expect(getMediaSources(REF)).rejects.toMatchObject({ status: 404 })
   })
 })

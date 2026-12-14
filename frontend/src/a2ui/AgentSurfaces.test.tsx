@@ -5,7 +5,7 @@ import { createA2uiProcessor } from './session'
 // 공식 SDK가 이 툴체인(React 19, TypeScript 6, jsdom)에서 v1.0 메시지를 렌더링하는지 확인한다.
 describe('AgentSurfaces', () => {
   it('renders a surface created from an A2UI v1.0 createSurface message', async () => {
-    const processor = createA2uiProcessor({ mediaUrl: () => null })
+    const processor = createA2uiProcessor({ loadMedia: () => Promise.reject(new Error('unused')) })
     render(<AgentSurfaces processor={processor} />)
 
     await act(async () => {

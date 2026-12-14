@@ -96,7 +96,11 @@
 SQLite(Harness 단독 소유): `sessions`, `generations`, `events`(SSE 이벤트 로그, 재전송·Replay 원천), `match_refs`(matchRef → sourceRef, start/end, generationId, 만료), `surface_snapshots`. 서비스는 DB를 갖지 않는다(sentrysearch-service의 ChromaDB 인덱스 제외).
 
 ## 9. 미디어 제공 [확정]
-`GET /api/media/{matchRef}`: Harness가 matchRef를 sourceRef로 해석, 설정된 영상 루트 밖 경로 차단(경로 정규화 후 prefix 검사), HTTP Range 응답. 초기에는 원본 파일 + start/end 메타데이터로 재생(트리밍 없음). 브라우저가 재생할 수 없는 코덱은 [확인 필요] — 샘플 영상은 H.264 MP4로 준비.
+수집(ingest) 단계와 재생 후보 [확정, ADR-009]
+- 원본 영상은 읽기 전용이다. sentrysearch-service의 수집 도구가 원본마다 재생본(VP9/Opus WebM, 브라우저가 직접 재생할 수 있는 원본이면 생략)과 인덱스용 MP4 사본(필요할 때만)을 만들고 `media-manifest.json`에 기록한다. 미디어 엔진은 패키지에 포함된 PyAV·imageio-ffmpeg이며 하드웨어 가속은 쓰지 않는다.
+- `GET /api/media/{matchRef}/sources`: Harness가 matchRef → sourceRef → manifest 항목으로 해석해 재생 후보 목록을 준다. 후보는 순서 번호로만 가리킨다.
+- `GET /api/media/{matchRef}/{index}`: 후보 파일을 HTTP Range로 제공한다. 원본 루트·작업 루트 밖 경로(링크 포함)는 차단한다(경로 정규화 후 prefix 검사).
+- 트리밍하지 않는다. 구간은 start/end 메타데이터로 재생한다. 모든 파생본의 시간축은 0초 시작이다.
 
 ## 10. AI 모델·추론 엔진 교체 구조 [확정 설계, 세부 확인 필요 항목 표기]
 근거와 엔진별 실제 지원 범위: [ADR-006](adr/ADR-006-model-engine-configuration.md). 운영 절차: [DEPLOYMENT §3–§5](DEPLOYMENT.md).

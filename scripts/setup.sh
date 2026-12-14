@@ -15,5 +15,10 @@ done
 echo "== frontend (pnpm install, frozen lockfile)"
 (cd "$ROOT/frontend" && pnpm install --frozen-lockfile)
 
-echo "== frontend E2E 브라우저 (Playwright Chromium, 이미 있으면 건너뜀)"
-(cd "$ROOT/frontend" && node_modules/.bin/playwright install chromium)
+echo "== frontend E2E 브라우저 (Playwright가 버전을 고정한 Chromium, 이미 있으면 건너뜀)"
+# Linux에서는 브라우저 실행에 필요한 OS 라이브러리도 함께 설치한다(--with-deps, 관리자 권한 필요할 수 있음).
+if [[ "$(uname -s)" == "Linux" ]]; then
+  (cd "$ROOT/frontend" && node_modules/.bin/playwright install --with-deps chromium)
+else
+  (cd "$ROOT/frontend" && node_modules/.bin/playwright install chromium)
+fi
