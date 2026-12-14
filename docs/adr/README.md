@@ -11,5 +11,6 @@
 | [ADR-007](ADR-007-toolchain-and-quality-gates.md) | 개발 도구 버전과 품질 게이트 | 승인 |
 | [ADR-008](ADR-008-uc01-baseline-flow.md) | UC01 Baseline 처리 흐름 세부 결정 (Fallback 위치, matchRef 검사, Progress) | 승인 |
 | [ADR-009](ADR-009-media-ingest-packaged-engines.md) | 영상 수집(ingest)과 패키지 포함 미디어 엔진 (다중 포맷, 하드웨어·시스템 도구 비의존) | 승인 |
+| [ADR-010](ADR-010-local-ai-real-providers.md) | local-ai 실제 Provider: SentrySearch MLX 인덱싱·검색, Ollama managed | 승인 |
 
 새 ADR은 `ADR-NNN-<slug>.md`로 추가한다. 형식: 상태, 배경, 대안, 결정, 결과.

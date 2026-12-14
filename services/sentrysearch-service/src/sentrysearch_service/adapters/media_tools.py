@@ -12,10 +12,10 @@ import subprocess
 from pathlib import Path
 
 import av
-import imageio_ffmpeg  # pyright: ignore[reportMissingTypeStubs]
 from av.error import FFmpegError  # pyright: ignore[reportMissingModuleSource] (컴파일 모듈, .pyi만 있음)
 from av.rational import AVRational  # pyright: ignore[reportMissingModuleSource]
 
+from sentrysearch_service.adapters import packaged_ffmpeg
 from sentrysearch_service.domain.media import (
     EngineInfo,
     IndexCopyConfig,
@@ -35,15 +35,13 @@ class TranscodeError(Exception):
 
 def ffmpeg_executable() -> str:
     """패키지에 포함된 ffmpeg 경로. 시스템 PATH를 보지 않는다."""
-    path: str = imageio_ffmpeg.get_ffmpeg_exe()  # pyright: ignore[reportUnknownMemberType]
-    return path
+    return packaged_ffmpeg.ffmpeg_executable()
 
 
 def engine_info() -> EngineInfo:
-    ffmpeg_version: str = imageio_ffmpeg.get_ffmpeg_version()  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     return EngineInfo(
         probe=f"pyav {importlib.metadata.version('av')}",
-        transcoder=f"imageio-ffmpeg {importlib.metadata.version('imageio-ffmpeg')} (ffmpeg {ffmpeg_version})",
+        transcoder=packaged_ffmpeg.ffmpeg_description(),
     )
 
 

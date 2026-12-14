@@ -8,6 +8,7 @@ expectedDevice: any
 cudaVisibleDevices: null
 offline: true
 dbPath: /data/sentrysearch/index-litellm
-videoRoot: /data/videos
+media: {manifest: /data/media-work/media-manifest.json, sourceRoot: /data/videos, workRoot: /data/media-work}
+chunking: {chunkDurationSec: 30, overlapSec: 5, preprocess: true, targetHeight: 480, targetFps: 5, skipStill: true}
 litellm: {apiBase: "http://embedding-gateway.internal:4000", apiKeyEnv: EMBEDDING_GATEWAY_KEY}
 queue: {limit: 8, timeoutMs: 30000}

@@ -1,3 +1,4 @@
+import importlib.util
 from pathlib import Path
 
 import pytest
@@ -23,18 +24,22 @@ def write(tmp_path: Path, text: str) -> Path:
     return path
 
 
-def real_config(backend: str, extra: str = "litellm: null") -> str:
+def real_config(
+    backend: str, extra: str = "litellm: null", model: str = "qwen2b", db: str = "/tmp/idx"
+) -> str:
     return f"""
 provider: sentrysearch
 backend: {backend}
-model: qwen2b
-dimensions: null
+model: {model}
+dimensions: 768
 quantize: "false"
 expectedDevice: any
 cudaVisibleDevices: null
 offline: true
-dbPath: /tmp/idx
-videoRoot: /tmp/videos
+dbPath: {db}
+media: {{manifest: /tmp/m/media-manifest.json, sourceRoot: /tmp/videos, workRoot: /tmp/m}}
+chunking: {{chunkDurationSec: 30, overlapSec: 5, preprocess: true,
+  targetHeight: 480, targetFps: 5, skipStill: true}}
 {extra}
 queue: {{limit: 1, timeoutMs: 1000}}
 """
@@ -83,10 +88,33 @@ def test_litellm_external_host_is_rejected(tmp_path: Path) -> None:
         build_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
 
 
-def test_sentrysearch_provider_is_refused_until_adapter_exists(tmp_path: Path) -> None:
+def test_unverified_backend_is_refused(tmp_path: Path) -> None:
     config = load_embedding_config(write(tmp_path, real_config("local")))
     assert isinstance(config, SentrySearchEmbeddingConfig)
-    with pytest.raises(StartupError, match="단계 3"):
+    with pytest.raises(StartupError, match="검증하지 않았다"):
+        build_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
+
+
+requires_sentrysearch = pytest.mark.skipif(
+    importlib.util.find_spec("sentrysearch") is None, reason="sentrysearch(mlx extra) 미설치"
+)
+
+
+@requires_sentrysearch
+def test_model_must_be_a_local_directory(tmp_path: Path) -> None:
+    config = load_embedding_config(write(tmp_path, real_config("mlx", model="qwen2b")))
+    with pytest.raises(StartupError, match="로컬 모델 디렉터리"):
+        build_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
+
+
+@requires_sentrysearch
+def test_missing_index_is_refused(tmp_path: Path) -> None:
+    model = tmp_path / "model"
+    model.mkdir()
+    (model / "config.json").write_text("{}")
+    text = real_config("mlx", model=str(model), db=str(tmp_path / "idx"))
+    config = load_embedding_config(write(tmp_path, text))
+    with pytest.raises(StartupError, match="인덱스가 없다"):
         build_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
 
 

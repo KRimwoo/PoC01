@@ -8,6 +8,7 @@ expectedDevice: cuda
 cudaVisibleDevices: "0"
 offline: true
 dbPath: /data/sentrysearch/index-qwen8b
-videoRoot: /data/videos
+media: {manifest: /data/media-work/media-manifest.json, sourceRoot: /data/videos, workRoot: /data/media-work}
+chunking: {chunkDurationSec: 30, overlapSec: 5, preprocess: true, targetHeight: 480, targetFps: 5, skipStill: true}
 litellm: null
 queue: {limit: 8, timeoutMs: 30000}

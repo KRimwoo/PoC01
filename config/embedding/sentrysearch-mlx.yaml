@@ -1,0 +1,19 @@
+# macOS local-ai 프로파일 (단계 3): SentrySearch MLX backend, 공개 테스트 라이브러리.
+# 경로는 $HOME 기준이고 비밀값이 없으므로 Git에 등록한다. 모델은 미리 내려받은 로컬 디렉터리만 쓴다(offline).
+provider: sentrysearch
+backend: mlx
+# arthurcollet/Qwen3-VL-Embedding-2B-mlx-4bit, revision 99b57b385f543a94c46d9f8e85a354de4c836b37 (Apache-2.0)
+model: ~/.sentrysearchpoc/models/Qwen3-VL-Embedding-2B-mlx-4bit
+dimensions: 768
+quantize: "false"                  # mlx 모델은 이미 4-bit로 양자화된 가중치다. 이 값은 local backend용이다.
+expectedDevice: any                # mlx는 Metal을 직접 쓴다. torch device 검증 대상 아님
+cudaVisibleDevices: null
+offline: true
+dbPath: ~/.sentrysearchpoc/index/mlx-qwen3vl-2b-4bit
+media:
+  manifest: ~/.sentrysearchpoc/media-work/media-manifest.json
+  sourceRoot: ~/.sentrysearchpoc/library
+  workRoot: ~/.sentrysearchpoc/media-work
+chunking: {chunkDurationSec: 30, overlapSec: 5, preprocess: true, targetHeight: 480, targetFps: 5, skipStill: true}
+litellm: null
+queue: {limit: 8, timeoutMs: 30000}

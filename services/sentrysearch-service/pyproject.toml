@@ -13,6 +13,13 @@ dependencies = [
     "uvicorn>=0.30",
 ]
 
+[project.optional-dependencies]
+mlx = [
+    "mlx==0.32.2 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "mlx-vlm==0.7.2 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "sentrysearch[mlx] ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
+
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
@@ -65,3 +72,4 @@ layers = ["sentrysearch_service.api", "sentrysearch_service.adapters", "sentryse
 
 [tool.uv.sources]
 poc-common = { path = "../py-common", editable = true }
+sentrysearch = { git = "https://github.com/ssrajadh/sentrysearch", rev = "526c9d0874a447ed080a099be72a4b94911959ae" }

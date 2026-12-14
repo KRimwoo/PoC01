@@ -73,6 +73,16 @@ class OpenAiCompatibleLlmConfig(_ServerLlmConfig):
 class OllamaLlmConfig(_ServerLlmConfig):
     provider: Literal["ollama"]
     structured_output: OllamaStructuredOutput
+    # 추론(thinking) 모델의 사고 출력 여부. Ollama 기본값에 맡기지 않고 명시한다.
+    think: bool
+    # 컨텍스트 길이(num_ctx). Ollama 기본값(4096)은 입력을 말없이 잘라내므로 명시한다.
+    context_length: Annotated[int, Field(ge=1024, le=262144)]
+
+    @model_validator(mode="after")
+    def _output_fits_context(self) -> Self:
+        if self.sampling.max_tokens >= self.context_length:
+            raise ValueError("sampling.maxTokens는 contextLength보다 작아야 한다")
+        return self
 
 
 LlmConfig = Annotated[

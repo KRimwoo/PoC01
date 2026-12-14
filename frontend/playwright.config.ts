@@ -6,8 +6,15 @@ if (!baseURL) {
   throw new Error('E2E_BASE_URL이 없다. scripts/e2e.sh mock 으로 실행한다.')
 }
 
+// 프로파일별 수용 기준: mock은 고정 결과·시나리오(uc01), 실제 모델 프로파일은 실제 검색 동작(real).
+const profile = process.env['E2E_PROFILE']
+if (profile !== 'mock' && profile !== 'local-ai' && profile !== 'gpu') {
+  throw new Error('E2E_PROFILE(mock | local-ai | gpu)이 없다. scripts/e2e.sh <profile> 로 실행한다.')
+}
+
 export default defineConfig({
   testDir: './e2e',
+  testMatch: profile === 'mock' ? 'uc01.spec.ts' : 'real.spec.ts',
   fullyParallel: false,
   workers: 1,
   retries: 0,

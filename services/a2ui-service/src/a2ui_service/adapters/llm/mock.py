@@ -70,6 +70,9 @@ class MockLlmProvider:
             sampling=None,
         )
 
+    def close(self) -> None:
+        return None
+
     async def complete(self, request: LlmRequest) -> LlmResult:
         started = time.perf_counter()
         scenario = LlmScenario.parse(request.scenario)

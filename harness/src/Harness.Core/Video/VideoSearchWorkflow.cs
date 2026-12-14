@@ -49,7 +49,7 @@ public sealed class VideoSearchWorkflow(
 
         var surfaceId = context.SurfaceIdFor("result");
         var results = ToResultItems(issued);
-        var compose = await ComposeAsync(context, surfaceId, results, "baseline", ct).ConfigureAwait(false);
+        var compose = await ComposeAsync(context, surfaceId, results, options.ComposeStrategy!, ct).ConfigureAwait(false);
         var diagnostics = new JsonObject
         {
             ["search"] = new JsonObject

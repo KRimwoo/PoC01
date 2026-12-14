@@ -9,7 +9,12 @@ echo "== harness (dotnet restore, locked)"
 
 for svc in py-common sentrysearch-service a2ui-service; do
   echo "== services/$svc (uv sync, frozen)"
-  (cd "$ROOT/services/$svc" && uv sync --frozen)
+  extras=()
+  # 실제 SentrySearch(MLX backend)는 Apple Silicon macOS에서만 설치한다 (pyproject optional extra "mlx").
+  if [[ "$svc" == "sentrysearch-service" && "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
+    extras=(--extra mlx)
+  fi
+  (cd "$ROOT/services/$svc" && uv sync --frozen ${extras[@]+"${extras[@]}"})
 done
 
 echo "== frontend (pnpm install, frozen lockfile)"

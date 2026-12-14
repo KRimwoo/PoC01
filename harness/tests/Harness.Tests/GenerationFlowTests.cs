@@ -60,6 +60,23 @@ public sealed class GenerationFlowTests
     }
 
     [Fact]
+    public async Task Fallback_only_strategy_composes_from_template_without_llm()
+    {
+        // ADR-010: 프로파일 설정이 fallback_only면 결과 화면을 LLM 없이 검증된 템플릿으로만 만든다.
+        using var factory = new HarnessFactory(configure: s => s["VideoWorkflow:ComposeStrategy"] = "fallback_only");
+        using var client = factory.CreateClient();
+        var session = await HarnessApi.CreateSessionAsync(client);
+
+        var generationId = await HarnessApi.StartGenerationAsync(client, session, "q");
+        var events = await HarnessApi.ReadEventsAsync(client, generationId);
+
+        Assert.Equal("generation.completed", events[^1].Type);
+        Assert.Equal(["fallback_only"], factory.Stubs.Calls
+            .Where(c => c.Path.EndsWith("v1/surfaces/compose", StringComparison.Ordinal))
+            .Select(c => (string)c.Body!["options"]!["strategy"]!));
+    }
+
+    [Fact]
     public async Task Unissued_match_ref_in_generated_ui_is_replaced_by_fallback()
     {
         // UC01-R4: 이 Generation에서 발급된 matchRef만 참조할 수 있다.

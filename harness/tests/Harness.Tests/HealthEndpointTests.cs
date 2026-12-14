@@ -58,6 +58,17 @@ public sealed class HealthEndpointTests
         Assert.Contains("Media:ManifestPath", ex.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("llm_always")]
+    public void Compose_strategy_must_be_configured_explicitly(string? strategy)
+    {
+        using var factory = new HarnessFactory(configure: s => s["VideoWorkflow:ComposeStrategy"] = strategy);
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("VideoWorkflow:ComposeStrategy", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Gpu_profile_refuses_to_start_with_mock_providers()
     {

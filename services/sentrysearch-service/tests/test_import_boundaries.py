@@ -13,6 +13,9 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "sentrysearch_service"
 RULES: dict[str, set[str]] = {
     # ADR-002: SentrySearch 내부 모듈 의존은 어댑터 한 곳으로 제한
     "sentrysearch": {"adapters/sentrysearch_adapter.py"},
+    # ADR-009: 미디어 엔진은 각 어댑터 한 곳에서만. 검색 프로세스는 PyAV를 싣지 않는다.
+    "av": {"adapters/media_tools.py"},
+    "imageio_ffmpeg": {"adapters/packaged_ffmpeg.py"},
 }
 
 

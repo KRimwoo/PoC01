@@ -66,9 +66,9 @@ def test_external_llm_host_is_rejected_under_local_only(tmp_path: Path) -> None:
         build_llm_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
 
 
-def test_server_provider_is_refused_until_adapter_exists(tmp_path: Path) -> None:
+def test_openai_compatible_provider_is_refused_until_adapter_exists(tmp_path: Path) -> None:
     config = load_llm_config(write(tmp_path, SERVER.format(url="http://127.0.0.1:8000/v1")))
-    with pytest.raises(StartupError, match="단계 3"):
+    with pytest.raises(StartupError, match="단계 4"):
         build_llm_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
 
 

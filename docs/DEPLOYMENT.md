@@ -46,6 +46,9 @@ sampling:                          # 요청마다 전부 명시해서 전송 (vL
   maxTokens: 4096
   seed: 42
 timeouts: {connectMs: 3000, requestMs: 120000}
+# provider=ollama일 때만 (ADR-010): think(사고 출력 여부)와 contextLength(num_ctx)를 반드시 명시한다.
+#   think: false
+#   contextLength: 12288           # Ollama 기본 4096은 긴 프롬프트를 오류 없이 잘라낸다
 managed:                           # serverMode=managed일 때만
   engine: vllm                     # vllm | ollama
   modelPath: /models/qwen3-32b     # 로컬 모델 경로 또는 HF ID
@@ -57,14 +60,15 @@ managed:                           # serverMode=managed일 때만
 ```yaml
 provider: sentrysearch             # mock | sentrysearch
 backend: local                     # local | mlx | litellm | gemini | qwen-cloud
-model: /models/Qwen3-VL-Embedding-8B   # 별칭(qwen8b/qwen2b) | HF ID | 로컬 경로
+model: /models/Qwen3-VL-Embedding-8B   # 로컬 모델 디렉터리 절대 경로만 (ADR-010, 자동 다운로드 없음)
 dimensions: 768
 quantize: auto                     # auto | true | false (true는 CUDA 전용)
 expectedDevice: cuda               # cuda | mps | cpu | any — 선택이 아니라 검증 조건
 cudaVisibleDevices: "0"
 offline: true                      # HF_HUB_OFFLINE=1 강제
-dbPath: /data/sentrysearch/index-qwen8b
-videoRoot: /data/videos
+dbPath: /data/sentrysearch/index-qwen8b        # index-manifest.json이 함께 생긴다
+media: {manifest: /data/media-work/media-manifest.json, sourceRoot: /data/videos, workRoot: /data/media-work}  # 수집 결과 (ADR-009)
+chunking: {chunkDurationSec: 30, overlapSec: 5, preprocess: true, targetHeight: 480, targetFps: 5, skipStill: true}  # 바꾸면 재인덱싱
 litellm: {apiBase: null, apiKeyEnv: null}   # backend=litellm일 때 (사내 게이트웨이)
 queue: {limit: 8, timeoutMs: 30000}
 ```
@@ -151,6 +155,18 @@ Python 환경:
 ### 7.4 mock 검색 결과
 - `datasets/public/mock-search-fixtures.yaml`: 라이브러리 7개 포맷에서 한 구간씩, 검색어와 무관한 고정 결과다. 구간은 샘플 프레임으로 장면을 확인해 정했고 정답 라벨이 아니다.
 - [단계 3] 질의 세트와 정답 라벨(구간)은 `datasets/public/queries.yaml`에 직접 작성한다.
+
+## 7.5 local-ai 프로파일 실행 (macOS, ADR-010)
+1. `scripts/setup.sh` — sentrysearch-service에 `mlx` extra(SentrySearch commit 고정, mlx 0.32.2, mlx-vlm 0.7.2) 포함.
+2. 모델 준비 (한 번):
+   - 임베딩: `arthurcollet/Qwen3-VL-Embedding-2B-mlx-4bit` revision `99b57b385f543a94c46d9f8e85a354de4c836b37` → `~/.sentrysearchpoc/models/Qwen3-VL-Embedding-2B-mlx-4bit` (1.7 GB).
+   - LLM: Ollama(`brew install ollama`, 0.40.22 확인) + `qwen3:4b` → `OLLAMA_MODELS=~/.sentrysearchpoc/models/ollama` (2.5 GB).
+   - 사내 전환 시 두 경로를 사내 모델 위치로 바꾼다(설정만 변경).
+3. `cp config/profiles/local-ai.env.example config/profiles/local-ai.env`
+4. `scripts/ingest-media.sh local-ai` → `scripts/index-media.sh local-ai` (공개 라이브러리 기준 수십 분, `docs/references/sentrysearch-usage-2026-12-14.md` §4)
+5. `scripts/run-profile.sh local-ai` 또는 `scripts/e2e.sh local-ai`
+
+결과 화면 생성 방식은 프로파일의 `VideoWorkflow__ComposeStrategy`로 정한다(`baseline` | `fallback_only`, 필수). local-ai는 `fallback_only`다: M1 + qwen3:4b에서 LLM 결과 화면 생성이 1회 476 s 걸리고 검증에 실패했다(ADR-010 §5.1). `baseline`을 쓰는 프로파일은 Harness `Services__A2uiTimeout`을 LLM `requestMs × MaxComposeAttempts`보다 길게 둔다.
 
 ## 8. macOS 개발 환경 준비 (단계 1, 승인 후 실행)
 필요 도구: .NET 10 SDK, Node 22 LTS, pnpm, uv(Python 3.12 관리), Ollama(local-ai 프로파일, 선택). ffmpeg는 설치하지 않는다: sentrysearch-service의 Python 패키지(PyAV, imageio-ffmpeg)에 포함되어 있다(ADR-009).

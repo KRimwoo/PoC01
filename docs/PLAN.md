@@ -64,7 +64,15 @@
 - ✅ 선행 작업 2 — UI 개선: 다크 테마(`--a2ui-*` 변수), 프로파일 배지와 mock 안내, 진행 단계 표시, 결과 카드(순위·구간·점수 막대), 플레이어 구간 표시·다시 재생, 목록·플레이어 가로 배치(좁은 화면에서 세로).
 - 테스트 수: Harness 64, sentrysearch-service 60, a2ui-service 37, py-common 17, frontend 31. `scripts/verify.sh` 통과.
 - 관찰: Harness `Cancel_stops_running_generation`이 1회 실패 후 재실행 3회·verify 2회에서 통과했다. 타이밍 의존 가능성이 있어 단계 3 SSE/취소 작업에서 원인을 확인한다.
-- 다음: `local-ai` 프로파일(SentrySearch MLX가 수집 인덱스 사본을 인덱싱, manifest로 sourceRef 복원, Ollama), UC01-R5~R7 E2E.
+- ✅ UC01-R5~R7 E2E (mock 시나리오 empty, error:500, LLM malformed). `scripts/e2e.sh mock` 8/8.
+- ✅ local-ai 실제 Provider (ADR-010). `scripts/e2e.sh local-ai` 3/3: 실제 검색 → 결과 화면 → 선택 구간 재생, 브라우저 기준 7.6 s.
+  - 설치(사용자 승인): SentrySearch `mlx` extra(commit 526c9d0, mlx 0.32.2, mlx-vlm 0.7.2), 임베딩 모델 Qwen3-VL-Embedding-2B-mlx-4bit(rev 99b57b3), Ollama 0.40.22 + qwen3:4b. 모델 목록 `config/models/local-ai.yaml`, `scripts/fetch-models.sh`.
+  - 인덱싱 CLI(`scripts/index-media.sh`)와 `index-manifest.json` 불일치 거부, 검색 Provider(sourceRef 복원), Ollama managed Provider, 실제 프로파일 E2E(`frontend/e2e/real.spec.ts`).
+  - SentrySearch 사용 기록: `docs/references/sentrysearch-usage-2026-12-14.md`.
+  - 테스트 수: Harness 67, sentrysearch-service 70, a2ui-service 48, py-common 17, frontend 31. `scripts/verify.sh` 통과, `scripts/e2e.sh mock` 8/8, `scripts/e2e.sh local-ai` 3/3.
+  - 인덱싱: 공개 라이브러리 7개 영상 63청크, 평균 49.2 s/청크(M1). 검색 0.10–0.22 s. 질의 10개(한국어 3개 포함) 모두 기대 영상이 1위(질의를 영상을 보고 작성했으므로 품질 수치 아님).
+  - 결과 화면 생성: M1 + qwen3:4b는 1회 476 s에 검증 실패 → `VideoWorkflow:ComposeStrategy` 설정 추가, local-ai는 `fallback_only`. Ollama `contextLength` 필수화(기본 4096에서 프롬프트가 오류 없이 잘리는 문제 발견).
+  - 남은 일: Harness `A2uiTimeout`과 LLM 시간 예산의 기동 시 검사, 검색 결과의 인접 청크 중복 표시 검토, SSE 단절·재연결 테스트(단계 3 완료 조건).
 
 ## 단계 4 — Linux 최초 이전
 작업: `scripts/linux-discovery.sh`(읽기 전용) → 조사 기록 → 재사용/배포 결정(ADR) → gpu 프로파일 기동.

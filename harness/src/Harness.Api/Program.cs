@@ -16,7 +16,6 @@ var configuration = builder.Configuration;
 
 builder.Services.AddValidatedOptions(configuration);
 builder.Services.Configure<GenerationOptions>(configuration.GetSection(GenerationOptions.SectionName));
-builder.Services.Configure<VideoWorkflowOptions>(configuration.GetSection(VideoWorkflowOptions.SectionName));
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow;

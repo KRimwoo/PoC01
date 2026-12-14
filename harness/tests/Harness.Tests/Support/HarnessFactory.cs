@@ -38,6 +38,7 @@ public sealed class HarnessFactory : WebApplicationFactory<Program>
             ["Media:VideoRoot"] = VideoRoot,
             ["Media:WorkRoot"] = WorkRoot,
             ["Media:ManifestPath"] = ManifestPath,
+            ["VideoWorkflow:ComposeStrategy"] = "baseline",
         };
         configure?.Invoke(_settings);
     }

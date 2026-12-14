@@ -1,0 +1,13 @@
+# local-ai 프로파일 모델 목록 (scripts/fetch-models.sh). 이름·revision을 고정한다 (ADR-006, ADR-010).
+# 경로는 임베딩·LLM 설정(config/embedding/sentrysearch-mlx.yaml, config/llm/ollama-local.yaml)과 같아야 한다.
+huggingface:
+  - repo: arthurcollet/Qwen3-VL-Embedding-2B-mlx-4bit
+    revision: 99b57b385f543a94c46d9f8e85a354de4c836b37
+    license: apache-2.0
+    dest: ~/.sentrysearchpoc/models/Qwen3-VL-Embedding-2B-mlx-4bit
+ollama:
+  modelsDir: ~/.sentrysearchpoc/models/ollama
+  host: 127.0.0.1:11434
+  models:
+    - name: qwen3:4b
+      digest: 359d7dd4bcda        # ollama list의 ID (2026-12-14 받음)

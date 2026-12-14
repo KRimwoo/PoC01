@@ -36,6 +36,23 @@ class LitellmConfig(_Strict):
     api_key_env: str | None
 
 
+class ChunkingConfig(_Strict):
+    """인덱싱 청크 설정. 바꾸면 재인덱싱이 필요하다 (index-manifest.json, ADR-006)."""
+
+    chunk_duration_sec: Annotated[int, Field(ge=2, le=600)]
+    overlap_sec: Annotated[int, Field(ge=0, le=300)]
+    preprocess: bool
+    target_height: Annotated[int, Field(ge=64, le=4320)]
+    target_fps: Annotated[int, Field(ge=1, le=60)]
+    skip_still: bool
+
+
+class MediaLocation(_Strict):
+    manifest: Path
+    source_root: Path
+    work_root: Path
+
+
 class SentrySearchEmbeddingConfig(_Strict):
     provider: Literal["sentrysearch"]
     backend: Literal["local", "mlx", "litellm", "gemini", "qwen-cloud"]
@@ -46,7 +63,9 @@ class SentrySearchEmbeddingConfig(_Strict):
     cuda_visible_devices: str | None
     offline: bool
     db_path: Path
-    video_root: Path
+    # 수집 결과 (ADR-009). 인덱싱 대상(인덱스 사본)과 검색 결과 → sourceRef 복원의 원천이다.
+    media: MediaLocation
+    chunking: ChunkingConfig
     litellm: LitellmConfig | None
     queue: QueueConfig
 

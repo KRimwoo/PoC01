@@ -50,7 +50,7 @@ done
 
 # --- 스크립트 ---
 step "scripts: ruff (Python 스크립트)" in_dir "$ROOT/services/sentrysearch-service" \
-  uv run --frozen ruff check --no-cache "$ROOT/scripts/fetch_public_videos.py" "$ROOT/scripts/build_video_library.py"
+  uv run --frozen ruff check --no-cache "$ROOT/scripts/fetch_public_videos.py" "$ROOT/scripts/build_video_library.py" "$ROOT/scripts/fetch_models.py"
 step "scripts: bash syntax" bash -c 'for f in "$0"/scripts/*.sh "$0"/scripts/lib/*.sh; do bash -n "$f" || exit 1; done' "$ROOT"
 
 # --- Frontend ---

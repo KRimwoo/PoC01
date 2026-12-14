@@ -1,0 +1,18 @@
+# macOS local-ai 프로파일 (단계 3): a2ui-service가 Ollama를 직접 띄운다(managed).
+# 모델은 scripts/fetch-models.sh로 미리 받는다(자동 다운로드 없음). 비밀값이 없으므로 Git에 등록한다.
+provider: ollama
+serverMode: managed
+baseUrl: http://127.0.0.1:11434
+model: qwen3:4b                     # Q4_K_M, 2.5 GB, Apache-2.0 (2026-12-14 받음)
+apiKeyEnv: null
+structuredOutput: {mode: ollama_format}
+think: false                        # qwen3 사고 출력 끔: 지연 감소, 구조화 출력과 함께 쓰기 위함
+contextLength: 12288                # 결과 화면 프롬프트가 6,587 토큰(측정). Ollama 기본 4096은 입력을 잘라낸다
+sampling: {temperature: 0.2, topP: 0.95, maxTokens: 4096, seed: 42}
+timeouts: {connectMs: 3000, requestMs: 180000}
+managed:
+  engine: ollama
+  modelPath: qwen3:4b
+  args: []
+  # OLLAMA_NO_CLOUD: cloud 모델 실행 차단. OLLAMA_MODELS: 모델 저장 위치를 프로젝트 데이터 폴더로 분리.
+  env: {OLLAMA_NO_CLOUD: "1", OLLAMA_HOST: "127.0.0.1:11434", OLLAMA_MODELS: "~/.sentrysearchpoc/models/ollama"}

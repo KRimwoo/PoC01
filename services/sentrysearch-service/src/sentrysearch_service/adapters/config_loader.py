@@ -18,7 +18,13 @@ class ConfigError(ValueError):
 
 
 _ADAPTER: TypeAdapter[EmbeddingConfig] = TypeAdapter(EmbeddingConfig)
-_PATH_KEYS = (("mock", "fixturesPath"), ("dbPath",), ("videoRoot",))
+_PATH_KEYS = (
+    ("mock", "fixturesPath"),
+    ("dbPath",),
+    ("media", "manifest"),
+    ("media", "sourceRoot"),
+    ("media", "workRoot"),
+)
 
 
 def config_path_from_env(env: Mapping[str, str] | None = None) -> Path:

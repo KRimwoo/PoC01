@@ -68,6 +68,7 @@ def create_app(load: Callable[[], Settings] | None = None) -> FastAPI:
             yield
         finally:
             app.state.runtime = None
+            runtime.llm.close()
 
     app = FastAPI(title="a2ui-service", version="0.1.0", lifespan=lifespan)
     app.state.runtime = None

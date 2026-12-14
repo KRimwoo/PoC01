@@ -154,6 +154,39 @@ test('UC01-R4: 재생 참조는 이 Generation에서 발급된 matchRef뿐이며
   }
 })
 
+test('UC01-R5: 결과가 0건이면 결과 없음 안내와 재검색 입력이 표시된다', async ({ page }) => {
+  await search(page, '존재하지 않는 장면', '/?search=empty')
+  await waitCompleted(page)
+
+  const result = page.locator('[data-surface-id^="result-"]')
+  await expect(result.getByText('검색 결과가 없습니다. 검색어를 바꿔 다시 검색하세요.')).toBeVisible()
+  await expect(page.getByTestId('video-result')).toHaveCount(0)
+  await expect(page.getByTestId('video-player')).toHaveCount(0)
+  await expect(result.getByRole('textbox', { name: '검색어 수정' })).toBeVisible()
+  await expect(page.getByTestId('search-status')).toHaveText('완료: 결과 0건')
+})
+
+test('UC01-R6: 검색 서비스 오류 시 오류 안내가 표시되고 Generation은 failed로 끝난다', async ({ page }) => {
+  await search(page, '헬기 착륙 장면', '/?search=error:500')
+
+  await expect(page.getByTestId('search-status')).toHaveAttribute('data-kind', 'failed', { timeout: 30_000 })
+  await expect(page.getByTestId('search-status')).toContainText('실패')
+  await expect(page.getByRole('region', { name: '진행 상태' })).toContainText('실패')
+  await expect(page.locator('[data-surface-id^="result-"]')).toHaveCount(0)
+})
+
+test('UC01-R7: LLM이 잘못된 UI를 만들어도 검증된 Fallback 화면만 보인다', async ({ page }) => {
+  await search(page, '헬기 착륙 장면', '/?llm=malformed')
+  await waitCompleted(page)
+
+  const hits = expectedHits()
+  await expect(page.getByTestId('search-status')).toHaveText(`완료: 결과 ${hits.length}건 (기본 화면으로 표시)`)
+  await expect(page.getByTestId('video-result')).toHaveCount(hits.length)
+  await expect(page.getByTestId('video-player')).toBeVisible()
+  // 렌더러가 거부한 메시지가 없어야 한다(잘못된 UI는 화면에 도달하지 않음).
+  await expect(page.getByText(/화면 일부를 표시하지 못했습니다/)).toHaveCount(0)
+})
+
 test('UC01-R8: 검색어 수정 Action으로 새 검색이 실행된다', async ({ page }) => {
   await search(page, '활주로 착륙 접근')
   await waitCompleted(page)

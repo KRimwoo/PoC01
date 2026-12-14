@@ -1,4 +1,5 @@
 using Harness.Core.Profiles;
+using Harness.Core.Video;
 using Harness.Infrastructure.Services;
 using Harness.Infrastructure.Storage;
 using Harness.Infrastructure.Video;
@@ -29,6 +30,10 @@ internal static class ConfigurationValidation
             .Validate(o => !string.IsNullOrWhiteSpace(o.VideoRoot), "Media:VideoRoot 설정이 필요하다.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.WorkRoot), "Media:WorkRoot 설정이 필요하다.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.ManifestPath), "Media:ManifestPath 설정이 필요하다.")
+            .ValidateOnStart();
+        services.AddOptions<VideoWorkflowOptions>().Bind(configuration.GetSection(VideoWorkflowOptions.SectionName))
+            .Validate(o => VideoWorkflowOptions.ComposeStrategies.Contains(o.ComposeStrategy ?? ""), "VideoWorkflow:ComposeStrategy (baseline | fallback_only) 설정이 필요하다.")
+            .Validate(o => o.MaxComposeAttempts is >= 1 and <= 5, "VideoWorkflow:MaxComposeAttempts는 1~5여야 한다.")
             .ValidateOnStart();
     }
 

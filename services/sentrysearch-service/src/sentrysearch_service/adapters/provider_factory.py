@@ -5,6 +5,7 @@ from __future__ import annotations
 from poc_common.egress import EgressMode, EgressPolicy
 
 from sentrysearch_service.adapters.mock_provider import MockSearchProvider
+from sentrysearch_service.adapters.sentrysearch_adapter import EngineSetupError, SentrySearchProvider
 from sentrysearch_service.domain.config import (
     EmbeddingConfig,
     MockEmbeddingConfig,
@@ -36,5 +37,7 @@ def build_provider(config: EmbeddingConfig, policy: EgressPolicy) -> SearchProvi
     if isinstance(config, MockEmbeddingConfig):
         return MockSearchProvider.from_fixture_file(config.mock.fixtures_path)
     check_egress(config, policy)
-    # 실제 SentrySearch 어댑터는 단계 3에서 추가한다(PLAN). 그 전에는 명시적으로 기동을 거부한다.
-    raise StartupError("provider=sentrysearch 어댑터는 아직 구현되지 않았다 (단계 3).")
+    try:
+        return SentrySearchProvider(config)
+    except EngineSetupError as exc:
+        raise StartupError(str(exc)) from exc
