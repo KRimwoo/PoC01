@@ -56,3 +56,7 @@ config/profiles/*.env
 
 # 테스트 실행 산출물 (Playwright trace 등)
 .artifacts/
+
+# 저장소에서 ./poc로 실행할 때의 도구·빌드·설정 (ADR-021)
+/.tools/
+/poc.toml

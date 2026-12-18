@@ -3,15 +3,17 @@
 # 이 폴더 밖에는 아무것도 설치하지 않는다: uv·Python·가상환경·캐시는 모두 .tools/ 아래에 둔다.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# 설정(poc.toml)과 도구(.tools/)를 둘 곳. 저장소 루트의 ./poc가 POC_HOME을 저장소로 지정한다.
+HOME_DIR="${POC_HOME:-$ROOT}"
 UV_VERSION="$(sed -n 's/.*"uvVersion": *"\([^"]*\)".*/\1/p' "$ROOT/bundle.json")"
 [[ -n "$UV_VERSION" ]] || { echo "[poc] bundle.json에 uvVersion이 없다" >&2; exit 2; }
-UV="$ROOT/.tools/bin/uv"
+UV="$HOME_DIR/.tools/bin/uv"
 if [[ ! -x "$UV" ]] || [[ "$("$UV" --version | awk '{print $2}')" != "$UV_VERSION" ]]; then
-  echo "[poc] uv $UV_VERSION 설치 → $ROOT/.tools/bin (이 폴더 안에만)"
+  echo "[poc] uv $UV_VERSION 설치 → $HOME_DIR/.tools/bin (이 폴더 안에만)"
   command -v curl >/dev/null || { echo "[poc] curl이 필요하다" >&2; exit 2; }
   curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" \
-    | env UV_INSTALL_DIR="$ROOT/.tools/bin" UV_NO_MODIFY_PATH=1 sh
+    | env UV_INSTALL_DIR="$HOME_DIR/.tools/bin" UV_NO_MODIFY_PATH=1 sh
 fi
 export POC_UV="$UV"
-export UV_CACHE_DIR="$ROOT/.tools/uv-cache" UV_PYTHON_INSTALL_DIR="$ROOT/.tools/python" UV_NO_CONFIG=1
+export UV_CACHE_DIR="$HOME_DIR/.tools/uv-cache" UV_PYTHON_INSTALL_DIR="$HOME_DIR/.tools/python" UV_NO_CONFIG=1
 exec "$UV" run --no-project --managed-python --python 3.12 --quiet "$ROOT/launcher/poc_launcher.py" "$@"

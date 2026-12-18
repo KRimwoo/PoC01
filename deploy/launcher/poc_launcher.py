@@ -35,7 +35,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG_FILE = ROOT / "poc.toml"
+# 설정·내려받은 도구를 두는 곳. 묶음을 풀어 실행하면 묶음 폴더, 저장소의 ./poc로 실행하면 저장소 루트다.
+HOME = Path(os.environ["POC_HOME"]).resolve() if os.environ.get("POC_HOME") else ROOT
+CONFIG_FILE = HOME / "poc.toml"
 EXAMPLE_FILE = ROOT / "poc.example.toml"
 SERVICES = ("sentrysearch-service", "a2ui-service")
 
@@ -65,7 +67,7 @@ class Bundle:
 
     @property
     def tools(self) -> Path:
-        return self.root / ".tools"
+        return HOME / ".tools"
 
     def venv(self, service: str) -> Path:
         return self.tools / "venvs" / service

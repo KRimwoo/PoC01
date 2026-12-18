@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# 저장소에서 바로 실행 (ADR-021):
+#   git clone https://github.com/KRimwoo/PoC01.git && cd PoC01 && ./poc start
+#
+# 첫 실행 때 빌드 도구(.NET SDK, Node.js, pnpm, uv)가 없으면 이 저장소의 .tools/ 아래에만 내려받는다.
+# 시스템에는 아무것도 설치하지 않는다. 앱을 .tools/app에 빌드한 뒤 실행기(설정 화면)를 띄운다.
+# 코드가 바뀌면(git pull, 수정) 다음 실행 때 다시 빌드한다. 설정은 저장소 루트의 poc.toml에 저장된다.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TOOLS="$ROOT/.tools"
+UV_VERSION=0.13.15
+NODE_VERSION=22.24.0
+PNPM_VERSION=12.29.0
+DOTNET_SDK="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$ROOT/harness/global.json")"
+
+die() { echo "[poc] $*" >&2; exit 2; }
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) target=linux-x86_64; node_platform=linux-x64 ;;
+  Darwin-arm64) target=darwin-arm64; node_platform=darwin-arm64 ;;
+  *) die "지원하지 않는 플랫폼: $(uname -s)-$(uname -m) (Linux x86_64, macOS arm64)" ;;
+esac
+for c in curl git tar; do command -v "$c" >/dev/null || die "$c 명령이 필요하다."; done
+mkdir -p "$TOOLS/bin"
+export PATH="$TOOLS/bin:$TOOLS/node/bin:$TOOLS/pnpm/bin:$PATH"
+
+# uv
+if [[ ! -x "$TOOLS/bin/uv" ]] || [[ "$("$TOOLS/bin/uv" --version | awk '{print $2}')" != "$UV_VERSION" ]]; then
+  echo "[poc] uv $UV_VERSION 설치 → .tools/bin"
+  curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" | env UV_INSTALL_DIR="$TOOLS/bin" UV_NO_MODIFY_PATH=1 sh >/dev/null
+fi
+export UV_CACHE_DIR="$TOOLS/uv-cache" UV_PYTHON_INSTALL_DIR="$TOOLS/python"
+
+# .NET SDK: 시스템에 같은 major가 있으면 쓰고, 없으면 .tools/dotnet에 받는다.
+has_dotnet() { [[ -x "$1/dotnet" ]] && "$1/dotnet" --list-sdks 2>/dev/null | grep -q "^${DOTNET_SDK%%.*}\."; }
+if has_dotnet "$TOOLS/dotnet"; then
+  export DOTNET_ROOT="$TOOLS/dotnet"
+elif ! { command -v dotnet >/dev/null && dotnet --list-sdks 2>/dev/null | grep -q "^${DOTNET_SDK%%.*}\."; } &&
+     ! has_dotnet "$HOME/.dotnet" && ! has_dotnet /usr/local/share/dotnet && ! has_dotnet /usr/share/dotnet; then
+  echo "[poc] .NET SDK $DOTNET_SDK 설치 → .tools/dotnet"
+  curl -LsSf https://dot.net/v1/dotnet-install.sh -o "$TOOLS/dotnet-install.sh"
+  bash "$TOOLS/dotnet-install.sh" --version "$DOTNET_SDK" --install-dir "$TOOLS/dotnet" --no-path >/dev/null
+  export DOTNET_ROOT="$TOOLS/dotnet"
+fi
+export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+
+# Node.js 22 + pnpm
+node_major() { node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'; }
+if [[ "$(node_major)" != 22 ]] && [[ ! -x "$TOOLS/node/bin/node" ]]; then
+  echo "[poc] Node.js $NODE_VERSION 설치 → .tools/node"
+  curl -LsSf "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-$node_platform.tar.gz" -o "$TOOLS/node.tar.gz"
+  mkdir -p "$TOOLS/node" && tar -xzf "$TOOLS/node.tar.gz" -C "$TOOLS/node" --strip-components 1 && rm "$TOOLS/node.tar.gz"
+fi
+if [[ "$(pnpm --version 2>/dev/null | cut -d. -f1)" != "${PNPM_VERSION%%.*}" ]]; then
+  echo "[poc] pnpm $PNPM_VERSION 설치 → .tools/pnpm"
+  npm install --silent --global --prefix "$TOOLS/pnpm" "pnpm@$PNPM_VERSION" >/dev/null
+fi
+
+# 앱 빌드: 커밋과 작업 트리 변경이 그대로면 다시 빌드하지 않는다.
+stamp="$(git -C "$ROOT" rev-parse HEAD) $(git -C "$ROOT" status --porcelain | cksum | cut -d' ' -f1)"
+app="$TOOLS/app"
+if [[ ! -f "$app/.stamp" ]] || [[ "$(cat "$app/.stamp")" != "$stamp" ]]; then
+  echo "[poc] 앱 빌드 (처음 한 번은 몇 분 걸린다)"
+  "$ROOT/scripts/package.sh" "$target" --out "$app"
+  echo "$stamp" > "$app/.stamp"
+fi
+
+export POC_HOME="$ROOT"
+exec "$app/poc" "$@"
