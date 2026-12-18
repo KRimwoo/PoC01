@@ -30,17 +30,22 @@ if [[ ! -x "$TOOLS/bin/uv" ]] || [[ "$("$TOOLS/bin/uv" --version | awk '{print $
 fi
 export UV_CACHE_DIR="$TOOLS/uv-cache" UV_PYTHON_INSTALL_DIR="$TOOLS/python"
 
-# .NET SDK: 시스템에 같은 major가 있으면 쓰고, 없으면 .tools/dotnet에 받는다.
-has_dotnet() { [[ -x "$1/dotnet" ]] && "$1/dotnet" --list-sdks 2>/dev/null | grep -q "^${DOTNET_SDK%%.*}\."; }
-if has_dotnet "$TOOLS/dotnet"; then
-  export DOTNET_ROOT="$TOOLS/dotnet"
-elif ! { command -v dotnet >/dev/null && dotnet --list-sdks 2>/dev/null | grep -q "^${DOTNET_SDK%%.*}\."; } &&
-     ! has_dotnet "$HOME/.dotnet" && ! has_dotnet /usr/local/share/dotnet && ! has_dotnet /usr/share/dotnet; then
-  echo "[poc] .NET SDK $DOTNET_SDK 설치 → .tools/dotnet"
+# .NET SDK: harness/global.json이 요구하는 SDK(같은 feature band 이상)가 실제로 잡히는 설치만 쓴다.
+# 시스템에 다른 SDK(예: 10.0.1xx)만 있으면 .tools/dotnet에 따로 받는다. 시스템 설치는 건드리지 않는다.
+sdk_ok() { [[ -x "$1/dotnet" ]] && (cd "$ROOT/harness" && "$1/dotnet" --version >/dev/null 2>&1); }
+DOTNET_ROOT=""
+for d in "$TOOLS/dotnet" "$(dirname "$(command -v dotnet 2>/dev/null || echo /nonexistent/dotnet)")" \
+         "$HOME/.dotnet" /usr/local/share/dotnet /usr/share/dotnet /usr/lib/dotnet; do
+  if sdk_ok "$d"; then DOTNET_ROOT="$d"; break; fi
+done
+if [[ -z "$DOTNET_ROOT" ]]; then
+  echo "[poc] .NET SDK $DOTNET_SDK 설치 → .tools/dotnet (시스템의 다른 SDK는 그대로 둔다)"
   curl -LsSf https://dot.net/v1/dotnet-install.sh -o "$TOOLS/dotnet-install.sh"
   bash "$TOOLS/dotnet-install.sh" --version "$DOTNET_SDK" --install-dir "$TOOLS/dotnet" --no-path >/dev/null
-  export DOTNET_ROOT="$TOOLS/dotnet"
+  sdk_ok "$TOOLS/dotnet" || die ".NET SDK $DOTNET_SDK 설치 후에도 실행되지 않는다 (Linux는 libicu 등 의존 패키지가 필요할 수 있다)."
+  DOTNET_ROOT="$TOOLS/dotnet"
 fi
+export DOTNET_ROOT PATH="$DOTNET_ROOT:$PATH"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 # Node.js 22 + pnpm
