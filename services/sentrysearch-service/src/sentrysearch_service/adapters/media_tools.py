@@ -79,19 +79,26 @@ def probe(path: Path) -> ProbeInfo:
 
 
 _PROBE_OPTIONS = {"probesize": str(50 * 1024 * 1024), "analyzeduration": str(30 * 1_000_000)}
-_MAX_PROBE_FRAMES = 300
+_MAX_PROBE_PACKETS = 3000
 
 
 def decoded_size(container: InputContainer, video: VideoStream, path: Path) -> tuple[int, int]:
-    """헤더에 크기가 없으면 앞쪽 프레임을 실제로 디코딩해 크기를 얻는다."""
-    for i, frame in enumerate(container.decode(video)):
-        if frame.width > 0 and frame.height > 0:
-            container.seek(0)
-            return frame.width, frame.height
-        if i >= _MAX_PROBE_FRAMES:
+    """헤더에 크기가 없으면 앞쪽 프레임을 실제로 디코딩해 크기를 얻는다.
+
+    녹화 중간부터 시작한 스트림은 첫 키프레임 전 패킷이 디코딩 오류(PPS id out of range 등)를 낸다. 건너뛴다.
+    """
+    for i, packet in enumerate(container.demux(video)):
+        if i >= _MAX_PROBE_PACKETS:
             break
+        try:
+            frames = packet.decode()
+        except FFmpegError:
+            continue
+        for frame in frames:
+            if frame.width > 0 and frame.height > 0:
+                return frame.width, frame.height
     raise MediaProbeError(
-        f"영상 크기를 알 수 없다(앞쪽 {_MAX_PROBE_FRAMES}프레임에서 디코딩 실패): {path.name}"
+        f"영상 크기를 알 수 없다(앞쪽 {_MAX_PROBE_PACKETS}패킷에서 디코딩 실패): {path.name}"
     )
 
 
@@ -104,7 +111,9 @@ def _stream_seconds(value: int | None, time_base: AVRational | None) -> float | 
     return None if value is None or time_base is None else value * time_base.num / time_base.den
 
 
-_BASE = ["-hide_banner", "-nostdin", "-loglevel", "error", "-hwaccel", "none", "-y"]
+_BASE = ["-hide_banner", "-nostdin", "-loglevel", "error", "-hwaccel", "none", "-y",
+         # probe와 같은 분석량. 앞부분의 깨진 패킷(파라미터 셋 이전)은 버린다.
+         "-probesize", "50M", "-analyzeduration", "30M", "-fflags", "+discardcorrupt"]  # fmt: skip
 
 
 def proxy_args(source: Path, output: Path, cfg: ProxyConfig, has_audio: bool) -> list[str]:

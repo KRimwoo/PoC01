@@ -140,6 +140,26 @@ def test_mpegts_named_mp4_is_ingested(tmp_path: Path, config: MediaConfig) -> No
     (item,) = report.manifest.items
     assert (item.probe.width, item.probe.height) == (320, 240)
     assert item.probe.container == "mpegts"
+    assert item.index.root == "work"  # 확장자가 mp4여도 TS 원본을 그대로 인덱싱하지 않는다
+
+
+def test_recording_cut_mid_stream_is_ingested(tmp_path: Path, config: MediaConfig) -> None:
+    # 녹화 중간부터 저장된 TS: 첫 키프레임 전 패킷은 SPS/PPS가 없어 "PPS id out of range" 오류를 낸다.
+    whole = tmp_path / "whole.ts"
+    args = [media_tools.ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=15:duration=6",
+            "-c:v", "libx264", "-g", "30", "-f", "mpegts", str(whole)]  # fmt: skip
+    subprocess.run(args, check=True)
+    data = whole.read_bytes()
+    cut = (len(data) // 3) // 188 * 188  # TS 패킷 경계에서 앞 1/3을 버린다
+    src = tmp_path / "src"
+    (src / "rec").mkdir(parents=True)
+    (src / "rec/cam.ts.mp4").write_bytes(data[cut:])
+    report = ingest(src, tmp_path / "work", tmp_path / "work/media-manifest.json", config, log=print)
+    assert report.failed == {}
+    (item,) = report.manifest.items
+    assert (item.probe.width, item.probe.height) == (320, 240)
+    assert (tmp_path / "work" / item.index.ref).stat().st_size > 0
 
 
 def testdecoded_size_reads_frame_dimensions(tmp_path: Path) -> None:

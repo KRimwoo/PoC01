@@ -206,12 +206,19 @@ def plan_media(source_ref: str, probe: ProbeInfo, config: MediaConfig) -> MediaP
         ]
 
     index_cfg = config.index_copy
-    if extension in index_cfg.indexable_extensions and aligned:
+    # 확장자만 mp4인 MPEG-TS(".ts.mp4" 녹화본)는 원본을 그대로 인덱싱하지 않는다.
+    # 실제 형식이 mp4/mov여야 한다.
+    real_mp4 = probe.container in ("mp4", "mov")
+    if extension in index_cfg.indexable_extensions and aligned and real_mp4:
         index = FileRef(root="source", ref=source_ref)
     else:
         index = FileRef(root="work", ref=f"index/{source_ref}{index_cfg.extension}")
         kind: Literal["index_remux", "index_transcode"] = (
-            "index_remux" if probe.video_codec in index_cfg.remux_video_codecs else "index_transcode"
+            # MPEG-TS는 키프레임·파라미터 셋(SPS/PPS) 없이 시작할 수 있어 복사하면 앞부분이 깨진다.
+            # 다시 인코딩한다.
+            "index_remux"
+            if probe.video_codec in index_cfg.remux_video_codecs and probe.container != "mpegts"
+            else "index_transcode"
         )
         jobs.append(TranscodeJob(kind=kind, output=index))
     return MediaPlan(index=index, playback=playback, jobs=jobs)
