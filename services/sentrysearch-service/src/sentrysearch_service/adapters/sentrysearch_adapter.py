@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import time
 from collections.abc import Callable, Iterator
@@ -44,6 +45,41 @@ from sentrysearch_service.domain.search import IndexInfo, ProviderInfo, SearchBa
 SUPPORTED_BACKENDS = frozenset({"mlx", "local"})
 _QUANTIZE: dict[str, bool | None] = {"auto": None, "true": True, "false": False}
 _SMALL_FILE_BYTES = 32 * 1024 * 1024
+
+
+# SentrySearch(고정 commit)가 쓰는 ffprobe 호출 두 가지만 답한다:
+#   -print_format json -show_format <파일> → {"format": {"duration": ...}}
+#   -v error -show_format <파일>           → [FORMAT] 블록 (오류 진단용)
+_FFPROBE_SHIM = """#!{python} -I
+import json, sys
+import av
+path = sys.argv[-1]
+try:
+    with av.open(path, "r") as c:
+        dur = c.duration / av.time_base if c.duration else None
+        if dur is None and c.streams.video and c.streams.video[0].duration:
+            s = c.streams.video[0]
+            dur = float(s.duration * s.time_base)
+except Exception as exc:
+    print(f"{{path}}: {{exc}}", file=sys.stderr)
+    sys.exit(1)
+if dur is None:
+    print(f"{{path}}: duration unknown", file=sys.stderr)
+    sys.exit(1)
+if "json" in sys.argv:
+    print(json.dumps({{"format": {{"filename": path, "duration": f"{{dur:.6f}}"}}}}))
+else:
+    print(f"[FORMAT]\\nfilename={{path}}\\nduration={{dur:.6f}}\\n[/FORMAT]")
+"""
+
+
+def _write_atomic(path: Path, text: str, mode: int) -> None:
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        return
+    tmp = path.with_name(f".{path.name}-{os.getpid()}")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.chmod(mode)
+    tmp.replace(path)
 
 
 def local_collection_key(model: str) -> str:
@@ -201,9 +237,12 @@ def prepare_environment(config: SentrySearchEmbeddingConfig) -> None:
         tmp.unlink(missing_ok=True)
         tmp.symlink_to(target)
         tmp.replace(link)
+    # SentrySearch는 PATH에 ffprobe가 있으면 그것으로 길이를 읽는다.
+    # 시스템 ffprobe(버전 제각각)가 쓰이지 않도록 같은 폴더에 패키지 PyAV로 길이만 답하는 ffprobe를 둔다.
+    _write_atomic(bin_dir / "ffprobe", _FFPROBE_SHIM.format(python=sys.executable), mode=0o700)
     os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
-    if shutil.which("ffmpeg") != str(link):
-        raise EngineSetupError("패키지 ffmpeg를 PATH 맨 앞에 둘 수 없다.")
+    if shutil.which("ffmpeg") != str(link) or shutil.which("ffprobe") != str(bin_dir / "ffprobe"):
+        raise EngineSetupError("패키지 ffmpeg/ffprobe를 PATH 맨 앞에 둘 수 없다.")
     # 외부 접속 차단: 모델은 로컬 경로에서만 읽고, 원격 텔레메트리는 끈다.
     os.environ["ANONYMIZED_TELEMETRY"] = "False"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
