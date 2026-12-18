@@ -13,6 +13,7 @@ import hashlib
 import importlib.metadata
 import json
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -43,6 +44,15 @@ from sentrysearch_service.domain.search import IndexInfo, ProviderInfo, SearchBa
 SUPPORTED_BACKENDS = frozenset({"mlx", "local"})
 _QUANTIZE: dict[str, bool | None] = {"auto": None, "true": True, "false": False}
 _SMALL_FILE_BYTES = 32 * 1024 * 1024
+
+
+def local_collection_key(model: str) -> str:
+    """local backend 모델 경로 → ChromaDB collection 이름에 쓸 수 있는 키(폴더 이름, 허용 문자만)."""
+    name = re.sub(r"[^A-Za-z0-9._-]", "-", Path(model).name)
+    key = re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$", "", name)[:200]
+    if not key:
+        raise SearchBackendError(f"모델 폴더 이름으로 인덱스 이름을 만들 수 없다: {model}")
+    return key
 
 
 class _Embedder(Protocol):
@@ -106,7 +116,12 @@ class _SentrySearch:
         self.embedder.reset_embedder()
 
     def open_store(self, db_path: Path, backend: str, model: str) -> _Store:
-        return cast(_Store, self.store.SentryStore(db_path=db_path, backend=backend, model=model))
+        # SentrySearch는 local backend의 model 값을
+        # collection 이름(dashcam_chunks_local_<model>)에 그대로 넣는다.
+        # 모델 폴더 경로를 넘기면 '/' 때문에 ChromaDB 이름 규칙([a-zA-Z0-9._-], 3~512자)을 어겨 실패한다.
+        # mlx backend처럼 폴더 이름만 쓴다.
+        key = local_collection_key(model) if backend == "local" else model
+        return cast(_Store, self.store.SentryStore(db_path=db_path, backend=backend, model=key))
 
     def chunk_video(self, path: Path, duration: int, overlap: int) -> list[dict[str, Any]]:
         return cast(
