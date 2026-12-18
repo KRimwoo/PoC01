@@ -498,6 +498,7 @@ class Progress:
 
     steps: list[dict[str, str]] = field(default_factory=list)
     lines: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
     error: str | None = None
     phase: str = "idle"  # idle | running | handoff | failed
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -505,7 +506,7 @@ class Progress:
     def begin(self, names: list[str]) -> None:
         with self.lock:
             self.steps = [{"name": n, "status": "pending"} for n in names]
-            self.lines, self.error, self.phase = [], None, "running"
+            self.lines, self.warnings, self.error, self.phase = [], [], None, "running"
 
     def set(self, name: str, status: str) -> None:
         with self.lock:
@@ -514,18 +515,25 @@ class Progress:
                     s["status"] = status
         print(f"[poc] {name}: {status}", flush=True)
 
+    def warn(self, text: str) -> None:
+        with self.lock:
+            self.warnings.append(text)
+        print(f"[poc] 경고: {text}", flush=True)
+
     def line(self, text: str) -> None:
         with self.lock:
             self.lines = [*self.lines[-199:], text]
 
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
-            return {"phase": self.phase, "steps": list(self.steps), "lines": list(self.lines), "error": self.error}
+            return {"phase": self.phase, "steps": list(self.steps), "lines": list(self.lines),
+                    "warnings": list(self.warnings), "error": self.error}  # fmt: skip
 
 
 def run_logged(step: str, command: list[str], *, env: dict[str, str], log: Path, progress: Progress,
-               cwd: Path | None = None) -> None:
-    """명령을 실행하고 출력을 로그 파일과 진행 화면에 남긴다. 실패하면 StepError."""
+               cwd: Path | None = None) -> list[str]:
+    """명령을 실행하고 출력을 로그 파일과 진행 화면에 남긴다. 출력 줄을 돌려준다. 실패하면 StepError."""
+    lines: list[str] = []
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("a", encoding="utf-8") as out:
         out.write(f"\n$ {' '.join(command)}\n")
@@ -535,10 +543,12 @@ def run_logged(step: str, command: list[str], *, env: dict[str, str], log: Path,
         assert process.stdout is not None
         for text in process.stdout:
             out.write(text)
+            lines.append(text.rstrip())
             progress.line(text.rstrip())
         code = process.wait()
     if code != 0:
         raise StepError(step, f"{step} 실패 (exit {code}). 로그: {log}", log)
+    return lines
 
 
 def base_env(bundle: Bundle) -> dict[str, str]:
@@ -579,14 +589,23 @@ def ingest_and_index(config: Config, bundle: Bundle, layout: Layout, env: dict[s
     progress.set("수집", "running")
     ingest = [py, "-m", "sentrysearch_service.ingest_media", "--config", str(bundle.media_config),
               "--source-root", config["paths"]["video_root"], "--work-root", str(layout.work),
-              "--manifest", str(layout.manifest)]  # fmt: skip
-    run_logged("수집", ingest, env={**base_env(bundle), **env}, log=layout.logs / "ingest.log", progress=progress)
+              "--manifest", str(layout.manifest), "--allow-partial"]  # fmt: skip
+    output = run_logged("수집", ingest, env={**base_env(bundle), **env}, log=layout.logs / "ingest.log",
+                        progress=progress)  # fmt: skip
+    # 읽을 수 없는 파일은 수집이 FAIL로 남기고 제외한다. 읽을 수 있는 영상이 하나도 없으면 수집이 실패한다.
+    for skipped in skipped_files(output):
+        progress.warn(f"읽을 수 없어 제외한 파일: {skipped}")
     write_titles(layout)
     progress.set("수집", "done")
     progress.set("인덱싱", "running")
     command = [py, "-m", "sentrysearch_service.index_media", *(["--rebuild"] if rebuild else [])]
     run_logged("인덱싱", command, env={**base_env(bundle), **env}, log=layout.logs / "index.log", progress=progress)
     progress.set("인덱싱", "done")
+
+
+def skipped_files(output: list[str]) -> list[str]:
+    """수집 출력의 'FAIL <파일>: <이유>' 줄."""
+    return [line.removeprefix("FAIL ") for line in output if line.startswith("FAIL ")]
 
 
 class Stack:

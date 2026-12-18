@@ -145,6 +145,7 @@
     <h2 style="font-size:18px">준비 중</h2>
     <p class="sub">첫 실행은 패키지 설치와 영상 인덱싱 때문에 오래 걸릴 수 있습니다. 이 창을 닫아도 진행은 계속됩니다.</p>
     <ol class="steps" id="steps"></ol>
+    <div id="progress-warn" class="notice warn hidden"></div>
     <div id="progress-error" class="notice error hidden"></div>
     <pre class="log" id="log"></pre>
     <div class="actions hidden" id="retry-box" style="margin-top:12px"><button type="button" id="back">설정으로 돌아가기</button></div>
@@ -264,6 +265,9 @@ async function poll(target) {
     const log = $('#log');
     const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
     log.textContent = p.lines.join('\n');
+    const warn = $('#progress-warn');
+    warn.className = p.warnings.length ? 'notice warn' : 'hidden';
+    warn.textContent = p.warnings.join('\n');
     if (atBottom) log.scrollTop = log.scrollHeight;
     if (p.phase === 'failed') {
       const err = $('#progress-error'); err.textContent = p.error; err.classList.remove('hidden');
@@ -280,7 +284,12 @@ async function waitForApp(target) {
   for (;;) {
     try {
       const res = await fetch(new URL('/health/ready', target), { cache: 'no-store' });
-      if (res.ok) { location.href = target; return; }
+      if (res.ok) {
+        // 제외한 파일이 있으면 사용자가 읽을 수 있게 자동으로 넘기지 않는다.
+        if ($('#progress-warn').classList.contains('hidden')) { location.href = target; return; }
+        const go = document.createElement('a'); go.href = target; go.textContent = '검색 화면 열기';
+        go.className = 'button'; $('#progress-warn').after(go); return;
+      }
     } catch { /* 설정 서버가 내려가고 화면 서버가 올라오는 중 */ }
     await new Promise((r) => setTimeout(r, 1000));
   }

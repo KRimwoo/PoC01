@@ -10,7 +10,7 @@ import yaml
 from sentrysearch_service.adapters import media_tools
 from sentrysearch_service.adapters.media_ingest import IngestSetupError, ingest
 from sentrysearch_service.domain.media import MediaConfig, MediaManifest
-from sentrysearch_service.ingest_media import manifest_schema
+from sentrysearch_service.ingest_media import main, manifest_schema
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -108,3 +108,23 @@ def test_library_previews_are_reusable_without_playback_proxy(tmp_path: Path, co
     assert preview_name(item.model_copy(update={"mtime_ns": item.mtime_ns + 1})) != output.name
     output.unlink()
     assert write_previews(media) == 1
+
+
+def _cli(src: Path, work: Path) -> list[str]:
+    return ["--config", str(ROOT / "config/media/default.yaml"), "--source-root", str(src),
+            "--work-root", str(work), "--manifest", str(work / "media-manifest.json")]  # fmt: skip
+
+
+def test_unreadable_file_fails_ingest_unless_partial_is_allowed(tmp_path: Path, library: Path) -> None:
+    assert main(_cli(library, tmp_path / "strict")) == 1  # broken.mp4
+    work = tmp_path / "partial"
+    assert main([*_cli(library, work), "--allow-partial"]) == 0
+    manifest = MediaManifest.model_validate_json((work / "media-manifest.json").read_text(encoding="utf-8"))
+    assert {i.source_ref for i in manifest.items} == {"cam1/clip.mkv", "cam2/clip.webm"}
+
+
+def test_partial_still_fails_when_no_video_is_readable(tmp_path: Path) -> None:
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "broken.mp4").write_bytes(b"not really an mp4")
+    assert main([*_cli(src, tmp_path / "work"), "--allow-partial"]) == 1

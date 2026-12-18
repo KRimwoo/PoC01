@@ -18,7 +18,7 @@ import yaml
 from pydantic import ValidationError
 
 from sentrysearch_service.adapters.library_previews import write_previews
-from sentrysearch_service.adapters.media_ingest import IngestSetupError, ingest
+from sentrysearch_service.adapters.media_ingest import IngestReport, IngestSetupError, ingest
 from sentrysearch_service.domain.config import MediaLocation
 from sentrysearch_service.domain.media import MediaConfig, MediaManifest
 
@@ -35,10 +35,23 @@ def manifest_schema() -> dict[str, Any]:
     return schema
 
 
+def exit_code(report: IngestReport, *, allow_partial: bool) -> int:
+    """실패가 있으면 1. allow_partial이면 읽을 수 있는 영상이 하나라도 있을 때 0.
+
+    실패한 파일은 manifest에 들어가지 않는다.
+    """
+    if not report.failed:
+        return 0
+    return 0 if allow_partial and report.manifest.items else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ingest_media")
     parser.add_argument("--with-previews", action="store_true")
     parser.add_argument("--print-schema", action="store_true")
+    # 읽을 수 없는 파일(손상, 미지원 코덱, 영상이 아닌 파일)을 FAIL로 기록하고 나머지로 진행한다.
+    # 배포 실행기가 쓴다.
+    parser.add_argument("--allow-partial", action="store_true")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--source-root", type=Path)
     parser.add_argument("--work-root", type=Path)
@@ -71,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:
             print(f"미리보기 생성 실패: {exc}", file=sys.stderr)
             return 1
-    return 1 if report.failed else 0
+    return exit_code(report, allow_partial=args.allow_partial)
 
 
 if __name__ == "__main__":

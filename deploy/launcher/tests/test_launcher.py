@@ -142,3 +142,18 @@ def test_titles_use_file_names(config: launcher.Config, bundle: launcher.Bundle)
     layout.manifest.write_text(json.dumps({"items": [{"sourceRef": "a/x.mp4"}]}))
     launcher.write_titles(layout)
     assert json.loads(layout.titles.read_text()) == {"a/x.mp4": "x"}
+
+
+def test_skipped_files_come_from_ingest_fail_lines() -> None:
+    output = ["PROC a.mp4: mp4/h264/aac 1920x1080", "FAIL bad.mp4: 영상으로 읽을 수 없다", "완료: 전체 1, 실패 1"]
+    assert launcher.skipped_files(output) == ["bad.mp4: 영상으로 읽을 수 없다"]
+    assert launcher.skipped_files(["PROC a.mp4: ok"]) == []
+
+
+def test_progress_warnings_reset_on_new_run() -> None:
+    progress = launcher.Progress()
+    progress.begin(["수집"])
+    progress.warn("읽을 수 없어 제외한 파일: bad.mp4")
+    assert progress.snapshot()["warnings"] == ["읽을 수 없어 제외한 파일: bad.mp4"]
+    progress.begin(["수집"])
+    assert progress.snapshot()["warnings"] == []
