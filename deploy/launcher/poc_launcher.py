@@ -973,6 +973,84 @@ def cmd_check(bundle: Bundle, _args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+# 이 묶음이 띄우는 프로세스의 명령줄 표지. 묶음 경로와 함께 나타나야 정리 대상이다.
+_OWN_MARKERS = ("poc_launcher.py", "Harness.Api", "sentrysearch_service", "a2ui_service", "uvicorn")
+
+
+def own_processes(ps_lines: list[str], root: str, vllm_model_dir: str | None, self_pid: int) -> list[tuple[int, str]]:
+    """`ps -eo pid=,ppid=,args=` 출력에서 이 묶음이 띄운 프로세스만 고른다.
+
+    다른 프로그램과, 이 stop 명령 자신·그 부모(./poc → uv → python)는 건드리지 않는다.
+    """
+    rows: dict[int, tuple[int, str]] = {}
+    for line in ps_lines:
+        parts = line.split(None, 2)
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
+            rows[int(parts[0])] = (int(parts[1]), parts[2])
+    lineage: set[int] = set()
+    pid = self_pid
+    while pid not in lineage and pid > 1:
+        lineage.add(pid)
+        pid = rows.get(pid, (0, ""))[0]
+    found: list[tuple[int, str]] = []
+    for pid, (_, args) in rows.items():
+        if pid in lineage:
+            continue
+        ours = root in args and any(m in args for m in _OWN_MARKERS)
+        managed_llm = vllm_model_dir is not None and "vllm" in args and vllm_model_dir in args
+        if ours or managed_llm:
+            found.append((pid, args.strip()))
+    return found
+
+
+def port_in_use(port: int) -> bool:
+    with socket.socket() as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def cmd_stop(bundle: Bundle, _args: argparse.Namespace) -> int:
+    config = load_config_file() if CONFIG_FILE.exists() else None
+    llm = config["llm"] if config else {}
+    model_dir = llm.get("model_dir") if llm.get("mode") == "managed" else None
+    ps = subprocess.run(["ps", "-eo", "pid=,ppid=,args="], capture_output=True, text=True, check=True)  # noqa: S607
+    targets = own_processes(ps.stdout.splitlines(), str(bundle.root), model_dir or None, os.getpid())
+    for pid, args in targets:
+        print(f"[poc] 종료: {pid} {args[:120]}")
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGTERM)
+    deadline = time.monotonic() + 15
+    alive = [pid for pid, _ in targets]
+    while alive and time.monotonic() < deadline:
+        time.sleep(0.5)
+        alive = [pid for pid in alive if _alive(pid)]
+    for pid in alive:
+        print(f"[poc] 강제 종료: {pid}")
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(pid, signal.SIGKILL)
+    if not targets:
+        print("[poc] 실행 중인 이 앱의 프로세스가 없다.")
+    if config:
+        server = config["server"]
+        ports = [server["port"], server["search_service_port"], server["ui_service_port"]]
+        busy = [p for p in ports if port_in_use(p)]
+        if busy:
+            print(f"[poc] 아직 사용 중인 포트: {busy}. 이 앱이 아닌 다른 프로그램이다. 확인: ss -ltnp")
+            return 1
+        print(f"[poc] 포트 {ports} 비어 있음")
+    return 0
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def cmd_index(bundle: Bundle, args: argparse.Namespace) -> int:
     config = load_config_file()
     report = validate(config, bundle, check_ports=False)
@@ -991,7 +1069,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="poc", description="SentrySearch PoC 실행기")
     sub = parser.add_subparsers(dest="command", required=True)
     commands: dict[str, Callable[[Bundle, argparse.Namespace], int]] = {
-        "setup": cmd_setup, "start": cmd_start, "check": cmd_check, "index": cmd_index,
+        "setup": cmd_setup, "start": cmd_start, "check": cmd_check, "index": cmd_index, "stop": cmd_stop,
     }  # fmt: skip
     for name in commands:
         p = sub.add_parser(name)

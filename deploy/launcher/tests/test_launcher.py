@@ -157,3 +157,19 @@ def test_progress_warnings_reset_on_new_run() -> None:
     assert progress.snapshot()["warnings"] == ["읽을 수 없어 제외한 파일: bad.mp4"]
     progress.begin(["수집"])
     assert progress.snapshot()["warnings"] == []
+
+
+def test_stop_targets_only_this_apps_processes() -> None:
+    root = "/home/u/PoC01/.tools/app"
+    ps = [
+        f"  101     1 /home/u/PoC01/.tools/bin/uv run --no-project {root}/launcher/poc_launcher.py start",
+        f"  102   101 {root}/harness/Harness.Api",
+        f"  103   101 {root}/services/sentrysearch-service/.venv/bin/python -m uvicorn sentrysearch_service.main:app",
+        "  104     1 /usr/bin/python3 -m uvicorn other_app.main:app --port 8080",  # 다른 앱: 건드리지 않음
+        f"  105     1 vim {root}/README.md",  # 묶음 경로지만 이 앱의 서비스가 아님
+        "  106   103 /opt/venv/bin/vllm serve /models/Qwen3-4B --port 8000",
+        f"  200     1 /home/u/PoC01/.tools/bin/uv run --no-project {root}/launcher/poc_launcher.py stop",
+        f"  201   200 /home/u/PoC01/.tools/python/bin/python3 {root}/launcher/poc_launcher.py stop",  # 자기 자신
+    ]
+    assert [p for p, _ in launcher.own_processes(ps, root, None, self_pid=201)] == [101, 102, 103]
+    assert [p for p, _ in launcher.own_processes(ps, root, "/models/Qwen3-4B", self_pid=201)] == [101, 102, 103, 106]

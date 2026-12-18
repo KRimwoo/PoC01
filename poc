@@ -23,6 +23,11 @@ for c in curl git tar; do command -v "$c" >/dev/null || die "$c 명령이 필요
 mkdir -p "$TOOLS/bin"
 export PATH="$TOOLS/bin:$TOOLS/node/bin:$TOOLS/pnpm/bin:$PATH"
 
+# 정리는 빌드 없이 바로: 이미 빌드된 앱의 실행기로 이 앱의 프로세스만 끈다.
+if [[ "${1:-}" == stop && -x "$TOOLS/app/poc" ]]; then
+  POC_HOME="$ROOT" exec "$TOOLS/app/poc" stop
+fi
+
 # uv
 if [[ ! -x "$TOOLS/bin/uv" ]] || [[ "$("$TOOLS/bin/uv" --version | awk '{print $2}')" != "$UV_VERSION" ]]; then
   echo "[poc] uv $UV_VERSION 설치 → .tools/bin"
