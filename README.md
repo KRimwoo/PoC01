@@ -21,8 +21,8 @@
 | 항목 | 내용 |
 |---|---|
 | OS | Linux x86_64 + NVIDIA GPU (권장), 또는 macOS Apple Silicon |
-| 명령 | `bash`, `curl`, `git` |
-| 인터넷 | 첫 실행 때 uv·Python 3.12·파이썬 패키지를 받습니다 (Linux는 torch 포함 약 5GB) |
+| 명령 | `bash`, `curl`, `git`, `tar` |
+| 인터넷 | 첫 실행 때 빌드 도구와 Python 3.12·파이썬 패키지를 받습니다 (Linux는 torch 포함 약 5GB) |
 | 임베딩 모델 | Qwen3-VL-Embedding 모델 폴더 (`config.json` 포함). Linux: [Qwen/Qwen3-VL-Embedding-2B](https://huggingface.co/Qwen/Qwen3-VL-Embedding-2B) 등, macOS: MLX 변환본 |
 | 생성형 LLM | OpenAI 호환 서버(`/v1/models`, `/v1/chat/completions`). 또는 LLM 모델 폴더 + 설치된 `vllm` |
 | 영상 | 영상 폴더 하나 (하위 폴더 포함). mp4, mov, mkv, webm, avi, ts 등 |
@@ -31,17 +31,19 @@
 
 ## 빠른 시작
 
-### 1. 실행 묶음 받기
-
-[Releases](https://github.com/KRimwoo/PoC01/releases)에서 운영체제에 맞는 `sentrysearch-poc-<대상>-<버전>.tar.gz`를 받습니다. 직접 만들려면 [개발](#개발)을 참고하세요.
+### 1. 받아서 실행
 
 ```bash
-tar xzf sentrysearch-poc-linux-x86_64-*.tar.gz
-cd sentrysearch-poc-linux-x86_64
+git clone https://github.com/KRimwoo/PoC01.git
+cd PoC01
 ./poc start
 ```
 
+첫 실행 때 빌드 도구(.NET SDK, Node.js, pnpm, uv)가 없으면 저장소의 `.tools/` 폴더에만 내려받아 앱을 빌드합니다(몇 분). 시스템에는 아무것도 설치하지 않습니다. 이후 `git pull`로 코드가 바뀌면 다음 실행 때 다시 빌드합니다.
+
 다른 PC의 브라우저에서 접속하려면 `./poc start --host 0.0.0.0`으로 실행합니다.
+
+빌드된 실행 묶음(`scripts/package.sh`로 만든 `tar.gz`)을 받았다면 압축을 풀고 그 폴더에서 `./poc start`를 실행하면 됩니다. 빌드 도구가 필요 없습니다.
 
 ### 2. 설정 화면에서 경로 지정
 
@@ -56,7 +58,7 @@ cd sentrysearch-poc-linux-x86_64
 
 **경로·연결 확인**을 누르면 영상 수, 모델 종류, LLM 연결 상태가 표시됩니다. **저장하고 시작**을 누르면 설치 → 수집 → 인덱싱 → 서비스 기동이 진행되고, 끝나면 검색 화면으로 넘어갑니다.
 
-설정은 묶음 폴더의 `poc.toml`에 저장됩니다. 다음부터는 `./poc start`만 실행하면 설정 화면 없이 바로 시작합니다.
+설정은 `poc.toml`(저장소 루트 또는 묶음 폴더)에 저장됩니다. 다음부터는 `./poc start`만 실행하면 설정 화면 없이 바로 시작합니다.
 
 ### 3. 검색
 
@@ -131,7 +133,7 @@ cd sentrysearch-poc-linux-x86_64
 
 ## 개발
 
-소스에서 직접 실행하거나 실행 묶음을 만들려면 .NET SDK 10, Node.js 22, pnpm, uv가 필요합니다.
+개발·테스트 명령은 .NET SDK 10, Node.js 22, pnpm, uv가 설치된 환경에서 실행합니다(`./poc`는 사용자용 실행 경로입니다).
 
 ```bash
 scripts/setup.sh                       # 의존성 설치

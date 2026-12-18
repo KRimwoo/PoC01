@@ -31,6 +31,16 @@
 - 위 세 가지는 모두 묶음의 `.tools/` 아래에만 설치한다. 시스템과 기존 SentrySearch·vLLM 환경은 바꾸지 않는다.
 - 넣지 않는 것: 모델 가중치, 영상, 인덱스, DB(CLAUDE.md §6).
 
+### 1.1 저장소에서 바로 실행 (2026-12-18 추가)
+- 사용자 요구: GitHub에서 클론한 뒤 설정만 조금 해서 실행.
+- 저장소 루트의 `poc`는 다음 순서로 동작한다.
+  1. 빌드 도구(.NET SDK `global.json` 버전, Node.js 22, pnpm, uv)가 시스템에 없으면 `.tools/`에만 받는다.
+  2. `scripts/package.sh <대상> --out .tools/app`으로 묶음을 만든다.
+  3. 묶음의 실행기를 `POC_HOME=<저장소>`로 실행한다.
+- 커밋과 작업 트리가 같으면 다시 빌드하지 않는다.
+- 확인 범위: macOS에서 새 클론과 최소 PATH(Node·pnpm 없음)로 확인했다. 도구 설치 → 빌드 → 설정 화면까지 동작한다.
+  - Linux와 .NET SDK 내려받기 경로는 아직 실행해 보지 않았다.
+
 ### 2. 실행기와 설정 화면 (`deploy/poc`, `deploy/launcher/poc_launcher.py`)
 - 실행기는 표준 라이브러리만 쓴다. 설치 전에 설정 화면이 떠야 하기 때문이다.
 - 사용자 설정은 `poc.toml` 하나에 둔다. 모든 키가 필수이고 처음 값은 `poc.example.toml`에서 온다. 코드에는 기본값을 두지 않는다(ADR-006).

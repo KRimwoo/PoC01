@@ -223,3 +223,4 @@ Linux GPU 장비(또는 macOS)에서 개발 도구 없이 실행하는 형태다
 - 묶음의 `README.md`에 요구 사항·명령·데이터 폴더 구조·문제 해결을 정리했다.
 - 사용자 설정은 `poc.toml` 하나다(모든 키 필수). 실행기가 이 값으로 `config/embedding`·`config/llm`과 같은 스키마의 설정을 `<데이터 폴더>/generated/`에 만든다.
 - 개발 스크립트(`scripts/run-profile.sh`)와 프로파일 env는 그대로 개발용으로 쓴다.
+- 저장소에서 바로 실행: `git clone … && ./poc start`. 루트 `poc`가 빌드 도구(.NET SDK, Node.js, pnpm, uv)를 필요할 때 `.tools/`에만 받고 `scripts/package.sh <대상> --out .tools/app`으로 빌드한 뒤 같은 실행기를 띄운다. 설정(`poc.toml`)과 도구는 저장소 루트에 둔다(`POC_HOME`). 커밋이나 작업 트리가 바뀌면 다시 빌드한다.
