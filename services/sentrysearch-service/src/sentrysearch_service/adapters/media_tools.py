@@ -12,8 +12,10 @@ import subprocess
 from pathlib import Path
 
 import av
+from av.container import InputContainer  # pyright: ignore[reportMissingModuleSource]
 from av.error import FFmpegError  # pyright: ignore[reportMissingModuleSource] (컴파일 모듈, .pyi만 있음)
 from av.rational import AVRational  # pyright: ignore[reportMissingModuleSource]
+from av.video.stream import VideoStream  # pyright: ignore[reportMissingModuleSource]
 
 from sentrysearch_service.adapters import packaged_ffmpeg
 from sentrysearch_service.domain.media import (
@@ -48,7 +50,9 @@ def engine_info() -> EngineInfo:
 def probe(path: Path) -> ProbeInfo:
     try:
         # hwaccel=None: 소프트웨어 디코딩만 쓴다.
-        with av.open(path, "r", hwaccel=None) as container:
+        # 헤더에 크기가 없는 스트림(MPEG-TS 녹화 등)은 기본 분석량(5MB)으로 크기를 못 읽는다.
+        # 더 길게 분석한다.
+        with av.open(path, "r", options=_PROBE_OPTIONS, hwaccel=None) as container:
             if not container.streams.video:
                 raise MediaProbeError(f"영상 스트림이 없다: {path.name}")
             video = container.streams.video[0]
@@ -57,18 +61,38 @@ def probe(path: Path) -> ProbeInfo:
             if duration is None or duration <= 0:
                 raise MediaProbeError(f"길이를 알 수 없다: {path.name}")
             start = _seconds(container.start_time) or 0.0
+            width, height = video.codec_context.width, video.codec_context.height
+            if width <= 0 or height <= 0:
+                width, height = decoded_size(container, video, path)
             return ProbeInfo(
                 container=normalize_container(container.format.name, path.suffix),
                 # 디코더 이름(libdav1d)이 아닌 표준 코덱 이름(av1)을 쓴다.
                 videoCodec=video.codec_context.codec.canonical_name,
                 audioCodec=audio.codec_context.codec.canonical_name if audio is not None else None,
-                width=video.codec_context.width,
-                height=video.codec_context.height,
+                width=width,
+                height=height,
                 durationSec=round(duration, 3),
                 startOffsetSec=round(start, 3),
             )
     except FFmpegError as exc:
         raise MediaProbeError(f"영상으로 읽을 수 없다: {path.name}: {exc}") from exc
+
+
+_PROBE_OPTIONS = {"probesize": str(50 * 1024 * 1024), "analyzeduration": str(30 * 1_000_000)}
+_MAX_PROBE_FRAMES = 300
+
+
+def decoded_size(container: InputContainer, video: VideoStream, path: Path) -> tuple[int, int]:
+    """헤더에 크기가 없으면 앞쪽 프레임을 실제로 디코딩해 크기를 얻는다."""
+    for i, frame in enumerate(container.decode(video)):
+        if frame.width > 0 and frame.height > 0:
+            container.seek(0)
+            return frame.width, frame.height
+        if i >= _MAX_PROBE_FRAMES:
+            break
+    raise MediaProbeError(
+        f"영상 크기를 알 수 없다(앞쪽 {_MAX_PROBE_FRAMES}프레임에서 디코딩 실패): {path.name}"
+    )
 
 
 def _seconds(value: int | None) -> float | None:

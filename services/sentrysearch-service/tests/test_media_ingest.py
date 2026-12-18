@@ -4,6 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
+import av
 import pytest
 import yaml
 
@@ -128,3 +129,23 @@ def test_partial_still_fails_when_no_video_is_readable(tmp_path: Path) -> None:
     src.mkdir()
     (src / "broken.mp4").write_bytes(b"not really an mp4")
     assert main([*_cli(src, tmp_path / "work"), "--allow-partial"]) == 1
+
+
+def test_mpegts_named_mp4_is_ingested(tmp_path: Path, config: MediaConfig) -> None:
+    # 녹화 장비가 만든 ".ts.mp4": 확장자는 mp4지만 내용은 MPEG-TS. 헤더에 크기가 늦게 나온다.
+    src = tmp_path / "src"
+    make_video(src / "rec/cam.ts.mp4", ["-c:v", "libx264", "-bsf:v", "h264_mp4toannexb", "-f", "mpegts"])
+    report = ingest(src, tmp_path / "work", tmp_path / "work/media-manifest.json", config, log=print)
+    assert report.failed == {}
+    (item,) = report.manifest.items
+    assert (item.probe.width, item.probe.height) == (320, 240)
+    assert item.probe.container == "mpegts"
+
+
+def testdecoded_size_reads_frame_dimensions(tmp_path: Path) -> None:
+    # 헤더에 크기가 없을 때 쓰는 경로: 앞쪽 프레임을 디코딩해 크기를 얻는다.
+    path = tmp_path / "cam.ts.mp4"
+    make_video(path, ["-c:v", "libx264", "-f", "mpegts"], audio=False)
+    with av.open(str(path)) as container:
+        size = media_tools.decoded_size(container, container.streams.video[0], path)
+    assert size == (320, 240)
