@@ -26,11 +26,20 @@ rm -rf "$stage"
 mkdir -p "$stage"
 echo "[package] $name ($version)"
 
+# 폴더 복사(제외 목록 포함). rsync는 Linux 서버에 없는 경우가 많아 tar만 쓴다.
+copy_tree() {
+  local src="$1" dst="$2"; shift 2
+  local excludes=() pattern
+  for pattern in "$@"; do excludes+=("--exclude=$pattern"); done
+  mkdir -p "$dst"
+  tar -C "$src" "${excludes[@]}" -cf - . | tar -C "$dst" -xf -
+}
+
 echo "[package] Harness: dotnet publish ($rid, self-contained, single file)"
 # RID를 지정한 publish는 packages.lock.json을 다시 쓴다. 저장소의 잠금 파일을 건드리지 않도록 사본에서 빌드한다.
 build="$dist/.build-harness-$target"
 rm -rf "$build"
-rsync -a --exclude bin --exclude obj "$POC_ROOT/harness/" "$build/"
+copy_tree "$POC_ROOT/harness" "$build" bin obj
 (cd "$build" && dotnet publish src/Harness.Api/Harness.Api.csproj -c Release -r "$rid" \
   --self-contained true -p:PublishSingleFile=true -p:DebugType=none --nologo --verbosity quiet \
   -o "$stage/harness")
@@ -43,8 +52,7 @@ cp -R "$POC_ROOT/frontend/dist" "$stage/web"
 echo "[package] 서비스 소스와 잠금 파일"
 mkdir -p "$stage/services"
 for svc in py-common a2ui-service sentrysearch-service; do
-  rsync -a --exclude .venv --exclude tests --exclude __pycache__ --exclude '.*_cache' --exclude '.pytest_cache' \
-    "$POC_ROOT/services/$svc/" "$stage/services/$svc/"
+  copy_tree "$POC_ROOT/services/$svc" "$stage/services/$svc" .venv tests __pycache__ '.*_cache' .pytest_cache
 done
 
 echo "[package] 설정 템플릿"
