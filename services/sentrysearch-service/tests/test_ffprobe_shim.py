@@ -77,3 +77,25 @@ def test_shim_fails_on_unreadable_file(tmp_path: Path, monkeypatch: pytest.Monke
         [probe, "-v", "error", "-show_format", str(broken)], capture_output=True, text=True
     )
     assert result.returncode != 0
+
+
+def test_shim_reads_recording_cut_mid_stream(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in _ENV:
+        monkeypatch.setenv(key, os.environ.get(key, ""))
+    whole = tmp_path / "whole.ts"
+    args = [media_tools.ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+            "-i", "testsrc2=size=160x120:rate=15:duration=6", "-c:v", "libx264", "-g", "30", "-f", "mpegts",
+            str(whole)]  # fmt: skip
+    subprocess.run(args, check=True)
+    data = whole.read_bytes()
+    cut = tmp_path / "cam.ts.mp4"
+    cut.write_bytes(data[(len(data) // 3) // 188 * 188 :])
+    config = load_embedding_config(write(tmp_path, real_config("mlx")))
+    assert isinstance(config, SentrySearchEmbeddingConfig)
+    prepare_environment(config)
+    probe = shutil.which("ffprobe")
+    assert probe is not None
+    out = subprocess.run([probe, "-v", "quiet", "-print_format", "json", "-show_format", str(cut)],
+                         capture_output=True, text=True, check=False)  # fmt: skip
+    assert out.returncode == 0, out.stderr
+    assert float(json.loads(out.stdout)["format"]["duration"]) > 2

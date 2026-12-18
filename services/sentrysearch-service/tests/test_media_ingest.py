@@ -10,7 +10,7 @@ import yaml
 
 from sentrysearch_service.adapters import media_tools
 from sentrysearch_service.adapters.media_ingest import IngestSetupError, ingest
-from sentrysearch_service.domain.media import MediaConfig, MediaManifest
+from sentrysearch_service.domain.media import FileRef, MediaConfig, MediaManifest
 from sentrysearch_service.ingest_media import main, manifest_schema
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -169,3 +169,25 @@ def testdecoded_size_reads_frame_dimensions(tmp_path: Path) -> None:
     with av.open(str(path)) as container:
         size = media_tools.decoded_size(container, container.streams.video[0], path)
     assert size == (320, 240)
+
+
+def test_items_from_an_older_plan_are_reprocessed(tmp_path: Path, config: MediaConfig) -> None:
+    # 이전 버전은 ".ts.mp4"를 원본 그대로 인덱싱했다. 규칙이 바뀌면 재사용하지 않는다.
+    src = tmp_path / "src"
+    make_video(src / "rec/cam.ts.mp4", ["-c:v", "libx264", "-f", "mpegts"])
+    work = tmp_path / "work"
+    manifest_path = work / "media-manifest.json"
+    first = ingest(src, work, manifest_path, config, log=print)
+    stale = first.manifest.model_copy(
+        update={
+            "items": [
+                first.manifest.items[0].model_copy(
+                    update={"index": FileRef(root="source", ref="rec/cam.ts.mp4")}
+                )
+            ]
+        }
+    )
+    manifest_path.write_text(stale.model_dump_json(by_alias=True), encoding="utf-8")
+    second = ingest(src, work, manifest_path, config, log=print)
+    assert second.processed == ["rec/cam.ts.mp4"]
+    assert second.manifest.items[0].index.root == "work"

@@ -55,7 +55,7 @@ import json, sys
 import av
 path = sys.argv[-1]
 try:
-    with av.open(path, "r") as c:
+    with av.open(path, "r", options={{"probesize": "52428800", "analyzeduration": "30000000"}}) as c:
         dur = c.duration / av.time_base if c.duration else None
         if dur is None and c.streams.video and c.streams.video[0].duration:
             s = c.streams.video[0]

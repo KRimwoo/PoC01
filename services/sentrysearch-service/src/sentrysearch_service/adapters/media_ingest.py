@@ -68,6 +68,7 @@ def ingest(
             and old.size_bytes == stat.st_size
             and old.mtime_ns == stat.st_mtime_ns
             and _outputs_exist(old, roots)
+            and _same_plan(old, config)
         ):
             items.append(old)
             reused.append(ref)
@@ -133,6 +134,15 @@ def _process(
 
 def _resolve(ref: FileRef, roots: dict[str, Path]) -> Path:
     return roots[ref.root] / ref.ref
+
+
+def _same_plan(item: MediaItem, config: MediaConfig) -> bool:
+    """이전 결과가 지금 규칙으로 만들 결과와 같은지.
+
+    규칙이 바뀌면(예: TS 원본 직접 인덱싱 금지) 다시 처리한다.
+    """
+    plan = plan_media(item.source_ref, item.probe, config)
+    return plan.index == item.index and plan.playback == item.playback
 
 
 def _outputs_exist(item: MediaItem, roots: dict[str, Path]) -> bool:
