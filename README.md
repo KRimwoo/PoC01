@@ -102,7 +102,7 @@ cd PoC01
 
 **LLM 서버 예시**
 - vLLM: `vllm serve /models/Qwen3-4B --served-model-name qwen3-4b --port 8000` → `base_url = "http://127.0.0.1:8000/v1"`, `model = "qwen3-4b"`
-- Ollama: `base_url = "http://127.0.0.1:11434/v1"`, `model = "qwen3:4b"`. Ollama 기본 컨텍스트(4096)는 긴 화면 구성 요청을 잘라내므로 `OLLAMA_CONTEXT_LENGTH=12288`로 서버를 실행하세요.
+- Ollama: `base_url = "http://127.0.0.1:11434/v1"`. 단, Ollama의 OpenAI 호환 API는 `disable_thinking`을 무시합니다(0.40.22에서 확인). `qwen3:4b`처럼 사고 출력을 하는 모델은 응답마다 사고 토큰을 길게 생성해 요청 분석이 시간 제한(`request_timeout_sec`)을 넘깁니다. Ollama에서는 사고 출력이 없는 모델을 쓰거나 vLLM을 쓰세요.
 - 외부 AI API로는 접속하지 않습니다. LLM 주소는 로컬 주소, 사설 IP, 또는 지정한 호스트 이름만 허용됩니다.
 
 ## 데이터 폴더
