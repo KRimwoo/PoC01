@@ -51,10 +51,24 @@
             "title": "Maxattempts",
             "type": "integer"
           },
+          "requestText": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requesttext"
+          },
           "strategy": {
             "enum": [
               "baseline",
-              "fallback_only"
+              "fallback_only",
+              "dynamic",
+              "adaptive"
             ],
             "title": "Strategy",
             "type": "string"
@@ -280,6 +294,22 @@
         "properties": {
           "query": {
             "title": "Query",
+            "type": "string"
+          },
+          "route": {
+            "default": "visual",
+            "enum": [
+              "visual",
+              "telemetry",
+              "combined",
+              "previous"
+            ],
+            "title": "Route",
+            "type": "string"
+          },
+          "scene": {
+            "default": "",
+            "title": "Scene",
             "type": "string"
           },
           "topK": {
@@ -624,10 +654,46 @@
       "VideoResult": {
         "additionalProperties": false,
         "properties": {
+          "deltaAltitudeM": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deltaaltitudem"
+          },
           "endSec": {
             "minimum": 0.0,
             "title": "Endsec",
             "type": "number"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence"
+          },
+          "jitterDps": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jitterdps"
           },
           "matchRef": {
             "maxLength": 100,
@@ -635,14 +701,44 @@
             "title": "Matchref",
             "type": "string"
           },
+          "peakAltitudeM": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peakaltitudem"
+          },
           "rank": {
             "minimum": 1.0,
             "title": "Rank",
             "type": "integer"
           },
+          "rotationDps": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rotationdps"
+          },
           "score": {
-            "title": "Score",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
           },
           "startSec": {
             "minimum": 0.0,
@@ -660,7 +756,6 @@
           "title",
           "startSec",
           "endSec",
-          "score",
           "rank"
         ],
         "title": "VideoResult",

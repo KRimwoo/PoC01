@@ -1,7 +1,11 @@
+import { ReportButton } from './ReportButton'
+import { SegmentPlayer } from './SegmentPlayer'
+import { SelectionSchema, type VideoCatalogOptions } from './selection'
+import { thumbnailUrl } from '../../api/harnessClient'
 // 영상 검색 catalog (catalogs/video/v1/catalog.json 과 일치해야 한다: tests/architecture/catalogConsistency.test.ts).
 import { createComponentImplementation, type ReactCatalogComponent } from '@a2ui/react'
 import { Catalog, DynamicValueSchema } from '@a2ui/web_core/v1_0'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { z } from 'zod'
 import { formatSeconds } from './format'
 
@@ -12,23 +16,18 @@ const ResultItemSchema = z.object({
   title: z.string(),
   startSec: z.number().nonnegative(),
   endSec: z.number().nonnegative(),
-  score: z.number(),
+  score: z.number().optional(),
+  evidence: z.string().optional(),
   rank: z.number().int().positive(),
+  peakAltitudeM: z.number().optional(),
+  deltaAltitudeM: z.number().optional(),
+  rotationDps: z.number().nonnegative().optional(),
+  jitterDps: z.number().nonnegative().optional(),
 })
-const ResultItemsSchema = z.array(ResultItemSchema)
-const SelectionSchema = z.object({ matchRef: z.string(), startSec: z.number().nonnegative(), endSec: z.number().nonnegative() })
-
+const ResultItemsSchema = z.array(ResultItemSchema.refine(item => (item.score === undefined) !== (item.evidence === undefined)))
 export type VideoSelection = z.infer<typeof SelectionSchema>
 
-/** 재생 후보 (Harness GET /api/media/{matchRef}/sources). */
-export type MediaSourceList = { durationSec: number; sources: { url: string; type: string }[] }
-
-export type VideoCatalogOptions = {
-  /** matchRef → 재생 후보. 네트워크 계층(src/api)이 주입하고 응답 검증도 그쪽에서 한다. */
-  loadMedia: (matchRef: string) => Promise<MediaSourceList>
-}
-
-type MediaState = { matchRef: string } & ({ status: 'loading' } | { status: 'ready'; media: MediaSourceList } | { status: 'error' })
+export type { VideoCatalogOptions, MediaSourceList } from './selection'
 
 export function createVideoCatalog({ loadMedia }: VideoCatalogOptions): Catalog<ReactCatalogComponent> {
   const VideoResultList = createComponentImplementation(
@@ -43,7 +42,7 @@ export function createVideoCatalog({ loadMedia }: VideoCatalogOptions): Catalog<
         <ol className="video-result-list" aria-label="검색 결과 목록">
           {items.data.map((item) => {
             const selected = selection.success && selection.data.matchRef === item.matchRef && selection.data.startSec === item.startSec
-            const scorePercent = Math.round(Math.min(Math.max(item.score, 0), 1) * 100)
+            const scorePercent = Math.round(Math.min(Math.max(item.score ?? 0, 0), 1) * 100)
             return (
               <li key={`${item.matchRef}`}>
                 <button
@@ -54,8 +53,10 @@ export function createVideoCatalog({ loadMedia }: VideoCatalogOptions): Catalog<
                   data-rank={item.rank}
                   onClick={() => props.setSelection({ matchRef: item.matchRef, startSec: item.startSec, endSec: item.endSec })}
                 >
-                  <span className="video-result__rank" data-field="rank">
-                    {item.rank}위
+                  <span className="match-frame">
+                    <img src={thumbnailUrl(item.matchRef)} alt="검색 구간 중간 장면" loading="lazy"
+                      onError={(e) => { e.currentTarget.hidden = true }} />
+                    <span className="video-result__rank" data-field="rank">{item.rank}위</span>
                   </span>
                   <span className="video-result__body">
                     <span className="video-result__title">{item.title}</span>
@@ -63,13 +64,14 @@ export function createVideoCatalog({ loadMedia }: VideoCatalogOptions): Catalog<
                       {formatSeconds(item.startSec)}–{formatSeconds(item.endSec)}
                     </span>
                   </span>
-                  <span className="video-result__score" data-field="score">
+                  {item.score === undefined ? <span className="flight-tag">{item.evidence}</span> : <span className="video-result__score" data-field="score">
                     점수 {item.score.toFixed(2)}
                     <span className="score-bar" aria-hidden="true">
                       <span style={{ width: `${scorePercent}%` }} />
                     </span>
-                  </span>
+                  </span>}
                 </button>
+                <ReportButton item={item} />
               </li>
             )
           })}
@@ -80,129 +82,133 @@ export function createVideoCatalog({ loadMedia }: VideoCatalogOptions): Catalog<
 
   const VideoPlayer = createComponentImplementation(
     { name: 'VideoPlayer', schema: z.object({ source: DynamicValueSchema }) },
+    ({ props }) => <SegmentPlayer loadMedia={loadMedia} value={props.source} />,
+  )
+
+  const VideoGrid = createComponentImplementation(
+    { name: 'VideoGrid', schema: z.object({ items: DynamicValueSchema, selection: DynamicValueSchema }) },
     ({ props }) => {
-      const ref = useRef<HTMLVideoElement>(null)
-      const parsed = SelectionSchema.safeParse(props.source)
-      const source = parsed.success ? parsed.data : null
-      const matchRef = source?.matchRef
-      const startSec = source?.startSec
-      const endSec = source?.endSec
-      const [media, setMedia] = useState<MediaState | null>(null)
-      const [unplayable, setUnplayable] = useState<string | null>(null)
-      const ready = media?.status === 'ready' && media.matchRef === matchRef ? media.media : null
-
-      useEffect(() => {
-        if (matchRef === undefined) {
-          return
-        }
-        let active = true
-        setMedia({ matchRef, status: 'loading' })
-        loadMedia(matchRef).then(
-          (loaded) => active && setMedia({ matchRef, status: 'ready', media: loaded }),
-          () => active && setMedia({ matchRef, status: 'error' }),
-        )
-        return () => {
-          active = false
-        }
-      }, [matchRef])
-
-      // UC01-R3: 선택한 구간의 시작 시각부터 재생한다. 같은 영상의 다른 구간이면 위치만 옮긴다.
-      useEffect(() => {
-        const video = ref.current
-        if (!video || !ready || startSec === undefined) {
-          return
-        }
-        const seek = () => playFrom(video, startSec)
-        if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
-          seek()
-          return
-        }
-        video.addEventListener('loadedmetadata', seek, { once: true })
-        return () => video.removeEventListener('loadedmetadata', seek)
-      }, [ready, startSec])
-
-      useEffect(() => {
-        const video = ref.current
-        if (!video || !ready || endSec === undefined) {
-          return
-        }
-        const stopAtEnd = () => {
-          if (video.currentTime >= endSec) {
-            video.pause()
-          }
-        }
-        video.addEventListener('timeupdate', stopAtEnd)
-        return () => video.removeEventListener('timeupdate', stopAtEnd)
-      }, [ready, endSec])
-
-      if (!source) {
-        return <p role="status">재생할 구간을 선택하세요.</p>
-      }
-      if (media?.matchRef === source.matchRef && media.status === 'error') {
-        return (
-          <p role="alert" className="video-player__error">
-            영상을 불러오지 못했습니다.
-          </p>
-        )
-      }
-      if (!ready) {
-        return (
-          <p role="status" className="video-player__loading">
-            영상을 준비하고 있습니다.
-          </p>
-        )
-      }
-      const segmentLeft = (source.startSec / ready.durationSec) * 100
-      const segmentWidth = (Math.max(source.endSec - source.startSec, 0) / ready.durationSec) * 100
-      const lastSource = ready.sources.length - 1
+      const items = ResultItemsSchema.safeParse(props.items)
+      const selection = SelectionSchema.safeParse(props.selection)
+      const dialog = useRef<HTMLDialogElement>(null)
+      const [opened, setOpened] = useState(false)
+      if (!items.success) return <p role="alert">검토할 구간을 읽지 못했습니다.</p>
+      const active = items.data.find(item => item.matchRef === selection.data?.matchRef)
       return (
-        <figure className="video-player">
-          <video
-            key={source.matchRef}
-            ref={ref}
-            data-testid="video-player"
-            data-match-ref={source.matchRef}
-            data-start-sec={source.startSec}
-            controls
-            muted
-            playsInline
-            preload="metadata"
-          >
-            {ready.sources.map((s, i) => (
-              <source
-                key={s.url}
-                src={s.url}
-                type={s.type}
-                // 모든 후보가 실패하면 마지막 <source>에서 error가 난다 (HTML media resource selection).
-                onError={i === lastSource ? () => setUnplayable(source.matchRef) : undefined}
-              />
+        <>
+          <ol className="scene-grid" aria-label="검색 결과 목록">
+            {items.data.map(item => (
+              <li key={item.matchRef}>
+                <button type="button" data-testid="video-result" data-rank={item.rank}
+                  aria-haspopup="dialog" aria-pressed={active === item}
+                  onClick={() => {
+                    props.setSelection({ matchRef: item.matchRef, startSec: item.startSec, endSec: item.endSec })
+                    setOpened(true)
+                    dialog.current?.showModal()
+                  }}>
+                  <span className="scene-frame">
+                    <img src={thumbnailUrl(item.matchRef)} alt="" loading="lazy" />
+                    <span data-field="rank">{item.rank}위</span><b aria-hidden="true">▶</b>
+                  </span>
+                  <strong>{item.title}</strong>
+                  <span className="scene-meta">
+                    <span data-field="range">{formatSeconds(item.startSec)}–{formatSeconds(item.endSec)}</span>
+                    <span data-field="score">{item.score === undefined ? item.evidence : '점수 ' + item.score.toFixed(2)}</span>
+                  </span>
+                </button>
+                <ReportButton item={item} />
+              </li>
             ))}
-          </video>
-          {unplayable === source.matchRef && (
-            <p role="alert" className="video-player__error">
-              이 브라우저가 재생할 수 있는 형식이 없습니다.
-            </p>
-          )}
-          <div className="segment-track" aria-hidden="true">
-            <span style={{ left: `${segmentLeft}%`, width: `${Math.max(segmentWidth, 0.5)}%` }} />
-          </div>
-          <figcaption>
-            <span>
-              {formatSeconds(source.startSec)}–{formatSeconds(source.endSec)} 구간 · 전체 {formatSeconds(ready.durationSec)}
-            </span>
-            <button type="button" className="video-player__replay" onClick={() => ref.current && playFrom(ref.current, source.startSec)}>
-              구간 다시 재생
-            </button>
-          </figcaption>
-        </figure>
+          </ol>
+          <dialog ref={dialog} className="scene-dialog" aria-label="구간 확대 재생"
+            onClose={() => setOpened(false)} onClick={e => { if (e.target === e.currentTarget) dialog.current?.close() }}>
+            <header><strong>{active?.title}</strong>
+              <button type="button" className="button" onClick={() => dialog.current?.close()}>닫기</button>
+            </header>
+            {opened && active && <SegmentPlayer loadMedia={loadMedia} key={active.matchRef} value={active} />}
+          </dialog>
+        </>
       )
     },
   )
 
-  return new Catalog<ReactCatalogComponent>(VIDEO_CATALOG_ID, '1.0', [VideoResultList, VideoPlayer])
-}
+  const VideoMetrics = createComponentImplementation(
+    { name: 'VideoMetrics', schema: z.object({ items: DynamicValueSchema, selection: DynamicValueSchema }) },
+    ({ props }) => {
+      const items = ResultItemsSchema.safeParse(props.items)
+      const selected = SelectionSchema.safeParse(props.selection)
+      if (!items.success) return <p role="alert">구간 기록을 읽지 못했습니다.</p>
+      const fields = [
+        ['peakAltitudeM', '최고 고도', 'm'],
+        ['deltaAltitudeM', '고도 변화', 'm'],
+        ['rotationDps', '기체 회전', '°/s'],
+        ['jitterDps', '자이로 변동', '°/s RMS'],
+      ] as const
+      const columns = fields.filter(([key]) => items.data.filter(item => item[key] !== undefined).length >= 2)
+      if (!columns.length) return null
+      const missing = items.data.some(item => columns.some(([key]) => item[key] === undefined))
+      return (
+        <section className="segment-metrics" aria-label="구간별 기록 비교">
+          <header><strong>구간별 기록 비교</strong><span>영상 제목을 누르면 해당 구간이 선택돼요</span></header>
+          <div className="metrics-scroll">
+            <table>
+              <thead><tr>
+                <th scope="col">영상</th><th scope="col">구간</th>
+                {columns.map(([key, name, unit]) => <th key={key} scope="col">{name} <small>({unit})</small></th>)}
+              </tr></thead>
+              <tbody>{items.data.map(({ matchRef, title, rank, startSec, endSec, ...metrics }) => {
+                const active = selected.data?.matchRef === matchRef
+                return (
+                  <tr key={matchRef} data-active={active}>
+                    <th scope="row"><button type="button" aria-pressed={active}
+                      onClick={() => props.setSelection({ matchRef, startSec, endSec })}>
+                      <b>{rank}위</b> {title}
+                    </button></th>
+                    <td>{formatSeconds(startSec)} – {formatSeconds(endSec)}</td>
+                    {columns.map(([key]) => {
+                      const value = metrics[key]
+                      return <td key={key}>{value === undefined ? '—' :
+                        (key === 'deltaAltitudeM' && value > 0 ? '+' : '') + value.toFixed(2)}</td>
+                    })}
+                  </tr>
+                )
+              })}</tbody>
+            </table>
+          </div>
+          {missing && <small>— 해당 구간에 비교할 기록이 없습니다.</small>}
+          {columns.some(([key]) => key === 'jitterDps') &&
+            <small>자이로 변동은 기체 센서 측정값입니다. 화면에 보이는 흔들림과 다를 수 있어요.</small>}
+        </section>
+      )
+    },
+  )
 
-function playFrom(video: HTMLVideoElement, startSec: number) {
-  video.currentTime = startSec
-  video.play().catch(() => undefined)
+  const VideoScoreChart = createComponentImplementation(
+    { name: 'VideoScoreChart', schema: z.object({ items: DynamicValueSchema, selection: DynamicValueSchema }) },
+    ({ props }) => {
+      const items = z.array(ResultItemSchema.extend({ score: z.number() })).safeParse(props.items)
+      const selected = SelectionSchema.safeParse(props.selection)
+      if (!items.success) return <p role="alert">점수 정보를 표시할 수 없습니다.</p>
+      return (
+        <section className="score-chart" aria-label="검색 점수 비교">
+          <header><strong>검색 점수 비교</strong><span>막대를 누르면 해당 구간이 열려요</span></header>
+          {items.data.map(({ matchRef, title, rank, score, startSec, endSec }) => (
+            <button type="button" key={matchRef}
+              aria-pressed={selected.success && selected.data.matchRef === matchRef}
+              onClick={() => props.setSelection({ matchRef, startSec, endSec })}>
+              <span>{rank}위</span>
+              <span className="score-chart__label">{title}</span>
+              <span>{formatSeconds(startSec)}</span>
+              <span className="score-chart__track" aria-hidden="true">
+                <span style={{ width: Math.max(0, Math.min(100, score * 100)) + '%' }} />
+              </span>
+              <strong>{score.toFixed(3)}</strong>
+            </button>
+          ))}
+        </section>
+      )
+    },
+  )
+
+  return new Catalog<ReactCatalogComponent>(VIDEO_CATALOG_ID, '1.0', [VideoResultList, VideoPlayer, VideoScoreChart, VideoGrid, VideoMetrics])
 }

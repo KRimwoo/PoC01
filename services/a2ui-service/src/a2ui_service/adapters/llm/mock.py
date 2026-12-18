@@ -103,6 +103,10 @@ class MockLlmProvider:
     def _compose(request: LlmRequest, scenario: LlmScenario) -> str:
         if scenario.name == "malformed" or (scenario.name == "malformed_once" and request.attempt == 1):
             return _BROKEN_EXPRESS
+        if request.json_schema is not None and request.json_schema.get("title") == "Plan":
+            return '{"purpose":"review"}'
+        if request.json_schema is not None:
+            return '{"rows":[["chart"],["player","list"]]}'
         surface_id = extract_tagged(request.user, video_search.SURFACE_ID_TAG) or ""
         query = extract_tagged(request.user, video_search.QUERY_TAG) or ""
         raw = json.loads(extract_tagged(request.user, video_search.SEARCH_RESULTS_TAG) or "[]")
@@ -114,7 +118,8 @@ class MockLlmProvider:
                 title=str(r["title"]),
                 start_sec=float(r["startSec"]),
                 end_sec=float(r["endSec"]),
-                score=float(r["score"]),
+                score=float(r["score"]) if "score" in r else None,
+                evidence=r.get("evidence"),
                 rank=int(r["rank"]),
             )
             for i, r in enumerate(raw)

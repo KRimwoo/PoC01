@@ -14,7 +14,7 @@ from typing import Literal, Protocol, cast
 from a2ui_service.domain.llm import LlmError, LlmProvider, LlmRequest
 
 Message = dict[str, object]
-Strategy = Literal["baseline", "fallback_only"]
+Strategy = Literal["baseline", "fallback_only", "dynamic", "adaptive"]
 
 
 class UiCompileError(ValueError):
@@ -66,6 +66,8 @@ class ComposeTask:
     instructions: str
     user_prompt: str
     fallback_express: str
+    schema: dict[str, object] | None = None
+    to_express: Callable[[str], str] | None = None
 
 
 def check_targets_surface(messages: list[Message], surface_id: str) -> None:
@@ -96,12 +98,17 @@ async def compose(
 ) -> ComposeOutcome:
     """strategy=fallback_only는 LLM을 호출하지 않는다(Harness가 생성 결과를 거부했을 때)."""
     diagnostics = Diagnostics(strategy=strategy)
-    system = f"{task.instructions}\n\n{compiler.prompt_snippet}"
+    system = task.instructions if task.to_express else f"{task.instructions}\n\n{compiler.prompt_snippet}"
     attempts = 0 if strategy == "fallback_only" else max_attempts
     for attempt in range(1, attempts + 1):
         diagnostics.attempts = attempt
         request = LlmRequest(
-            purpose="compose", system=system, user=task.user_prompt, scenario=scenario, attempt=attempt
+            purpose="compose",
+            system=system,
+            user=task.user_prompt,
+            json_schema=task.schema,
+            scenario=scenario,
+            attempt=attempt,
         )
         started = clock()
         try:
@@ -113,7 +120,8 @@ async def compose(
         diagnostics.llm_latency_ms.append(result.latency_ms)
         diagnostics.add_usage(result.input_tokens, result.output_tokens)
         try:
-            messages = compiler.compile(result.text, wrapped=True)
+            text = task.to_express(result.text) if task.to_express else result.text
+            messages = compiler.compile(text, wrapped=task.to_express is None)
             check_targets_surface(messages, task.surface_id)
         except UiCompileError as exc:
             diagnostics.validation_errors.append(f"attempt {attempt}: {exc}")

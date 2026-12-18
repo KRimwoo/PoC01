@@ -8,6 +8,75 @@ namespace Harness.Tests;
 
 public sealed class ActionAndMediaTests
 {
+    [Fact]
+    public async Task Library_playback_supports_seeking_by_public_id()
+    {
+        using var factory = new HarnessFactory();
+        using var client = factory.CreateClient();
+        var videos = await client.GetFromJsonAsync<JsonArray>("/api/library");
+        var id = (string)videos![0]!["id"]!;
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/library/{id}/play");
+        request.Headers.Range = new RangeHeaderValue(20, 39);
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.PartialContent, response.StatusCode);
+        Assert.Equal(factory.VideoBytes[20..40], await response.Content.ReadAsByteArrayAsync());
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/library/invalid/play")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Library_preview_reads_only_the_versioned_jpeg()
+    {
+        using var factory = new HarnessFactory();
+        using var client = factory.CreateClient();
+        var videos = await client.GetFromJsonAsync<JsonArray>("/api/library");
+        var id = (string)videos![0]!["id"]!;
+        var url = $"/api/library/{id}/preview";
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
+        var file = Path.Combine(factory.WorkRoot, "preview-v1-9358db1f958cdf9ba441b5b9e308af1f0bf8ce3cb6e1b423da288df6613cbf2a.jpg");
+        byte[] jpeg = [0xff, 0xd8, 0xff, 0xd9];
+        await File.WriteAllBytesAsync(file, jpeg);
+        using var response = await client.GetAsync(url);
+        Assert.Equal("image/jpeg", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(jpeg, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task Library_exposes_only_public_metadata_and_rejects_invalid_previews()
+    {
+        var titles = Path.Combine(Path.GetTempPath(), $"titles-{Guid.NewGuid():N}.json");
+        File.WriteAllText(titles, """{"public/a.webm": "해안선"}""");
+        using var factory = new HarnessFactory(configure: settings => settings["Media:TitlesFile"] = titles);
+        using var client = factory.CreateClient();
+        File.Delete(titles);
+        var videos = await client.GetFromJsonAsync<JsonArray>("/api/library");
+        Assert.Equal(2, videos!.Count);
+        Assert.Equal("해안선", (string)videos[0]!["title"]!);
+        Assert.Equal("영상 02", (string)videos[1]!["title"]!);
+        Assert.DoesNotContain("webm", videos.ToJsonString(), StringComparison.Ordinal);
+        Assert.Matches("^[0-9a-f]{16}$", (string)videos[0]!["id"]!);
+        Assert.NotEqual((string)videos[0]!["id"]!, (string)videos[1]!["id"]!);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/library/-1/preview")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/library/0000000000000000/preview")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/media/invalid/thumbnail")).StatusCode);
+    }
+
+    [Fact]
+    public void Malformed_titles_file_fails_startup()
+    {
+        var titles = Path.Combine(Path.GetTempPath(), $"titles-{Guid.NewGuid():N}.json");
+        File.WriteAllText(titles, """["not", "an", "object"]""");
+        try
+        {
+            using var factory = new HarnessFactory(configure: settings => settings["Media:TitlesFile"] = titles);
+            var ex = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+            Assert.Contains("제목 파일 형식 오류", ex.ToString(), StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(titles);
+        }
+    }
+
     private static async Task<(string Session, string GenerationId, List<SseEvent> Events)> CompletedGenerationAsync(HttpClient client)
     {
         var session = await HarnessApi.CreateSessionAsync(client);

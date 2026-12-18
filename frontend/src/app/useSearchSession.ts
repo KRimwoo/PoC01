@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActionRelay } from './actionRelay'
 import { type A2uiAction, type A2uiProcessor, applyMessages, createA2uiProcessor, rendererCapabilities } from '../a2ui/session'
 import {
+  type TaskContractReport,
   type GenerationEvent,
   type GenerationScenarios,
   HarnessError,
@@ -17,11 +18,17 @@ import {
 export type SearchStatus =
   | { kind: 'idle' }
   | { kind: 'running'; state: string }
-  | { kind: 'completed'; resultCount: number; fallbackUsed: boolean }
+  | { kind: 'completed'; resultCount: number; fallbackUsed: boolean; taskContract?: TaskContractReport }
   | { kind: 'failed'; code: string; message: string }
   | { kind: 'cancelled' }
 
+export type Timing = Partial<Record<'planning' | 'searching' | 'composing' | 'done', number>>
+
+export type StepOutputs = Partial<Record<keyof Timing, unknown>>
+
 export type SearchSession = {
+  outputs: StepOutputs
+  timing: Timing
   processor: A2uiProcessor
   status: SearchStatus
   generationId: string | null
@@ -38,12 +45,14 @@ function describeError(error: unknown): { code: string; message: string } {
   return { code: 'CLIENT_ERROR', message: error instanceof Error ? error.message : String(error) }
 }
 
-export function useSearchSession(scenarios?: GenerationScenarios): SearchSession {
+export function useSearchSession(scenarios?: GenerationScenarios, videoIds?: string[]): SearchSession {
   const sessionRef = useRef<Promise<string> | null>(null)
   const closeRef = useRef<(() => void) | null>(null)
   // processor는 한 번만 만든다. action 처리기는 최신 콜백으로 교체할 수 있도록 dispatcher를 거친다.
   const [relay] = useState(() => new ActionRelay<A2uiAction>())
   const [processor] = useState(() => createA2uiProcessor({ loadMedia: getMediaSources }, (action) => relay.dispatch(action)))
+  const [outputs, setOutputs] = useState<StepOutputs>({})
+  const [timing, setTiming] = useState<Timing>({})
   const [status, setStatus] = useState<SearchStatus>({ kind: 'idle' })
   const [generationId, setGenerationId] = useState<string | null>(null)
   const [surfaceIds, setSurfaceIds] = useState<string[]>([])
@@ -56,12 +65,25 @@ export function useSearchSession(scenarios?: GenerationScenarios): SearchSession
 
   const onEvent = useCallback(
     (event: GenerationEvent) => {
+      if (event.type !== 'a2ui.messages' && event.type !== 'generation.started') {
+        const { elapsedMs } = event.data
+        const key = event.type === 'generation.state' ? event.data.state : 'done'
+        if (elapsedMs !== undefined) setTiming((prev) => ({ ...prev, [key]: elapsedMs }))
+      }
+      if (event.type === 'generation.state' && event.data.previousOutput) {
+        const key = event.data.state === 'searching' ? 'planning' : 'searching'
+        setOutputs(prev => ({ ...prev, [key]: event.data.previousOutput }))
+      }
       switch (event.type) {
         case 'generation.started':
         case 'generation.state':
           setStatus({ kind: 'running', state: event.data.state })
           break
         case 'a2ui.messages': {
+          if (event.data.surfaceId.startsWith('result-')) {
+            const messages = structuredClone(event.data.messages)
+            setOutputs(prev => ({ ...prev, composing: messages }))
+          }
           const errors = applyMessages(processor, event.data.messages)
           if (errors.length > 0) {
             setRendererErrors((prev) => [...prev, ...errors])
@@ -71,6 +93,7 @@ export function useSearchSession(scenarios?: GenerationScenarios): SearchSession
           break
         }
         case 'generation.completed':
+          setOutputs(prev => ({ ...prev, done: event.data.summary }))
           setStatus({ kind: 'completed', ...event.data.summary })
           break
         case 'generation.failed':
@@ -87,6 +110,8 @@ export function useSearchSession(scenarios?: GenerationScenarios): SearchSession
   const follow = useCallback(
     (id: string) => {
       closeRef.current?.()
+      setOutputs({})
+      setTiming({})
       setGenerationId(id)
       setSurfaceIds([])
       setRendererErrors([])
@@ -103,12 +128,12 @@ export function useSearchSession(scenarios?: GenerationScenarios): SearchSession
     async (text: string) => {
       try {
         const session = await ensureSession()
-        follow(await startGeneration(session, text, rendererCapabilities(processor), scenarios))
+        follow(await startGeneration(session, text, rendererCapabilities(processor), scenarios, videoIds))
       } catch (error) {
         setStatus({ kind: 'failed', ...describeError(error) })
       }
     },
-    [ensureSession, follow, processor, scenarios],
+    [ensureSession, follow, processor, scenarios, videoIds],
   )
 
   const cancel = useCallback(async () => {
@@ -122,13 +147,14 @@ export function useSearchSession(scenarios?: GenerationScenarios): SearchSession
       void (async () => {
         try {
           const session = await ensureSession()
+          if (videoIds?.length === 0) return
           const next = await submitAction(session, {
             name: action.name,
             surfaceId: action.surfaceId,
             sourceComponentId: action.sourceComponentId,
             timestamp: action.timestamp,
             context: action.context,
-          })
+          }, videoIds)
           if (next) {
             follow(next)
           }
@@ -137,9 +163,9 @@ export function useSearchSession(scenarios?: GenerationScenarios): SearchSession
         }
       })()
     })
-  }, [relay, ensureSession, follow])
+  }, [relay, ensureSession, follow, videoIds])
 
   useEffect(() => () => closeRef.current?.(), [])
 
-  return { processor, status, generationId, surfaceIds, rendererErrors, search, cancel }
+  return { processor, timing, outputs, status, generationId, surfaceIds, rendererErrors, search, cancel }
 }

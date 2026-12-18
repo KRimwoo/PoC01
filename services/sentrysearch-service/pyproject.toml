@@ -4,7 +4,9 @@ version = "0.0.0"
 description = "SentrySearch 모듈을 감싼 HTTP 영상 검색 서비스 (ADR-002)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "av==19.1.0",
+    # SentrySearch local(CUDA) extra는 av<19를 요구한다. macOS(MLX)는 검증된 19.1.0을 유지한다.
+    "av==19.1.0 ; sys_platform == 'darwin'",
+    "av==18.1.1 ; sys_platform == 'linux'",
     "fastapi>=0.168.0",
     "imageio-ffmpeg==0.8.2",
     "poc-common",
@@ -18,6 +20,11 @@ mlx = [
     "mlx==0.32.2 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
     "mlx-vlm==0.7.2 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
     "sentrysearch[mlx] ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
+
+# Linux x86_64 + NVIDIA (gpu 프로파일, 배포 묶음). torch는 PyPI Linux wheel(CUDA 런타임 포함)을 쓴다.
+cuda = [
+    "sentrysearch[local] ; sys_platform == 'linux' and platform_machine == 'x86_64'",
 ]
 
 [dependency-groups]
@@ -69,6 +76,12 @@ root_package = "sentrysearch_service"
 name = "Layered architecture"
 type = "layers"
 layers = ["sentrysearch_service.api", "sentrysearch_service.adapters", "sentrysearch_service.domain"]
+
+[tool.uv]
+# SentrySearch(526c9d0) local extra는 torchvision<0.22(=torch 2.6)과 torchcodec>=0.6(torch 2.8+ ABI)을 함께 요구해
+# 런타임에 torchcodec 네이티브 라이브러리가 맞지 않는다. torch 2.6용 torchcodec으로 고정하고,
+# 배포 실행기는 FORCE_QWENVL_VIDEO_READER=torchvision으로 영상 디코더를 명시한다 (ADR-021).
+override-dependencies = ["torchcodec==0.2.1 ; sys_platform == 'linux'"]
 
 [tool.uv.sources]
 poc-common = { path = "../py-common", editable = true }

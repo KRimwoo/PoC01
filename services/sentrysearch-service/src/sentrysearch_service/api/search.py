@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import time
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Header
 from fastapi.responses import JSONResponse
@@ -26,9 +27,19 @@ class _Api(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+def _video_key(source_ref: str) -> str:
+    """index manifest chunksByVideo key (SentrySearchProvider.info와 같은 규칙)."""
+    return hashlib.sha256(source_ref.encode()).hexdigest()[:16]
+
+
 class TextSearchRequest(_Api):
     query: Annotated[str, Field(min_length=1, max_length=500)]
     topK: Annotated[int, Field(ge=1, le=50)]
+    sources: Annotated[list[str], Field(min_length=1)] | None = None
+    scoreAllChunks: bool = False
+    highlights: bool = Field(
+        False, description="Rank unusual chunks across the index. Query is a display label only."
+    )
     dedupeThreshold: Annotated[float, Field(ge=0, le=1)] | None = None
     minScore: float | None = None
 
@@ -95,11 +106,41 @@ async def search_text(
         if scenario.kind == "malformed":
             # 계약 위반 응답: 필드 누락, 잘못된 타입, start > end
             return JSONResponse({"results": [{"sourceRef": 1, "startSec": 9, "endSec": 3}], "elapsedMs": -1})
+    sources = frozenset(body.sources) if body.sources is not None else None
+    limit = body.topK
+    manifest = runtime.provider.info().index_manifest or {} if body.highlights or body.scoreAllChunks else {}
+    count = manifest.get("chunks")
+    if sources is not None and (body.highlights or body.scoreAllChunks):
+        sizes = cast(object, manifest.get("chunksByVideo"))
+        if isinstance(sizes, dict):
+            by_video = cast(dict[str, int], sizes)
+            count = sum(int(by_video.get(_video_key(ref), 0)) for ref in sources)
+    if body.highlights and (
+        not isinstance(count, int)
+        or not 2 <= count <= 2000
+        or body.scoreAllChunks
+        or body.minScore is not None
+        or body.dedupeThreshold is not None
+    ):
+        raise ProblemError(
+            400, "INVALID_REQUEST", "드문 장면 검색은 실영상 2~2000구간에서 단독으로 지원합니다."
+        )
+    if body.scoreAllChunks:
+        # Bounded full scan for the small research corpus. Never silently truncate a comparison.
+        if not isinstance(count, int) or not 0 < count <= 2000 or body.minScore is not None:
+            raise ProblemError(
+                400, "INVALID_REQUEST", "전체 구간 비교는 1~2000개 실영상 구간에서만 지원합니다."
+            )
+        limit = count
     try:
         hits = (
             []
             if scenario is not None and scenario.kind == "empty"
-            else await runtime.gate.run(lambda: runtime.provider.search_text(body.query, body.topK))
+            else await runtime.gate.run(
+                lambda: runtime.provider.search_text(
+                    body.query, limit, highlights=body.highlights, sources=sources
+                )
+            )
         )
     except QueueFullError as exc:
         raise ProblemError(429, "QUEUE_FULL", str(exc)) from exc
@@ -107,6 +148,8 @@ async def search_text(
         raise ProblemError(503, "MODEL_NOT_READY", str(exc)) from exc
     except SearchBackendError as exc:
         raise ProblemError(502, "BACKEND_ERROR", str(exc)) from exc
+    if body.scoreAllChunks and len(hits) != limit:
+        raise ProblemError(502, "BACKEND_ERROR", "검색된 구간 수와 전체 인덱스가 다릅니다.")
     if body.minScore is not None:
         hits = [h for h in hits if h.score >= body.minScore]
     index = runtime.provider.index()

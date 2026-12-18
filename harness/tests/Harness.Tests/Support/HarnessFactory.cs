@@ -23,6 +23,9 @@ public sealed class HarnessFactory : WebApplicationFactory<Program>
         ProxyBytes = [.. Enumerable.Range(0, 500).Select(i => (byte)(255 - (i % 256)))];
         File.WriteAllBytes(Path.Combine(WorkRoot, "proxy", "public", "b.webm.webm"), ProxyBytes);
         ManifestPath = Path.Combine(WorkRoot, "media-manifest.json");
+        // 썸네일 경로는 존재만 검사한다. 테스트는 추출 성공 경로를 실행하지 않는다.
+        FfmpegPath = Path.Combine(Root, "ffmpeg");
+        File.WriteAllText(FfmpegPath, "");
         File.WriteAllText(ManifestPath, TestManifest.Json(
             TestManifest.Item("public/a.webm", 60, ("source", "public/a.webm", "video/webm; codecs=\"vp9\"", "original")),
             TestManifest.Item("public/b.webm", 45.5, ("work", "proxy/public/b.webm.webm", "video/webm; codecs=\"vp9, opus\"", "proxy"))));
@@ -38,6 +41,7 @@ public sealed class HarnessFactory : WebApplicationFactory<Program>
             ["Media:VideoRoot"] = VideoRoot,
             ["Media:WorkRoot"] = WorkRoot,
             ["Media:ManifestPath"] = ManifestPath,
+            ["Media:FfmpegPath"] = FfmpegPath,
             ["VideoWorkflow:ComposeStrategy"] = "baseline",
         };
         configure?.Invoke(_settings);
@@ -54,6 +58,8 @@ public sealed class HarnessFactory : WebApplicationFactory<Program>
     public string WorkRoot { get; }
 
     public string ManifestPath { get; }
+
+    public string FfmpegPath { get; }
 
     public byte[] ProxyBytes { get; }
 

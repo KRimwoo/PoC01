@@ -49,10 +49,28 @@ builder.Services.AddSingleton<IMatchRefStore, SqliteMatchRefStore>();
 builder.Services.AddSingleton(sp =>
 {
     var media = sp.GetRequiredService<IOptions<MediaOptions>>().Value;
-    return new MediaManifestCatalog(media.ManifestPath!, media.VideoRoot!, media.WorkRoot!);
+    return new MediaManifestCatalog(media.ManifestPath!, media.VideoRoot!, media.WorkRoot!,
+        MediaTitles.Load(media.TitlesFile));
 });
 builder.Services.AddSingleton<IMediaCatalog>(sp => sp.GetRequiredService<MediaManifestCatalog>());
 builder.Services.AddHostedService<MediaCatalogGuard>();
+builder.Services.AddSingleton(sp =>
+{
+    var path = sp.GetRequiredService<IOptions<MediaOptions>>().Value.FlightIndexFile;
+    var series = string.IsNullOrWhiteSpace(path) ? [] :
+        System.Text.Json.JsonSerializer.Deserialize<FlightSeries[]>(File.ReadAllText(path))
+        ?? throw new InvalidDataException("비행 기록 파일을 읽지 못했습니다.");
+    return new FlightIndex(series, sp.GetRequiredService<IMediaCatalog>());
+});
+builder.Services.AddSingleton(sp =>
+{
+    var path = sp.GetRequiredService<IOptions<MediaOptions>>().Value.MotionIndexFile;
+    var windows = string.IsNullOrWhiteSpace(path) ? [] :
+        System.Text.Json.JsonSerializer.Deserialize<MotionWindow[]>(File.ReadAllText(path))
+        ?? throw new InvalidDataException("영상 추정 자료를 읽지 못했습니다.");
+    return new MotionIndex(windows, sp.GetRequiredService<IMediaCatalog>());
+});
+builder.Services.AddSingleton<ThumbnailReader>();
 
 // 서비스 클라이언트
 builder.Services.AddHttpClient<IUiService, A2uiServiceClient>((sp, c) =>
@@ -67,6 +85,29 @@ builder.Services.AddHttpClient<IVideoSearchService, SentrySearchServiceClient>((
     c.BaseAddress = ConfigurationValidation.WithTrailingSlash(e.SentrySearchService!);
     c.Timeout = e.SentrySearchTimeout;
 });
+builder.Services.AddSingleton(sp =>
+{
+    var path = sp.GetRequiredService<IOptions<MediaOptions>>().Value.GyroIndexFile;
+    Dictionary<string, GyroSample[]> entries = path is null ? [] :
+        System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, GyroSample[]>>(File.ReadAllText(path),
+            new System.Text.Json.JsonSerializerOptions { RespectRequiredConstructorParameters = true })
+        ?? throw new InvalidDataException("자이로 기록 파일 오류");
+    return new GyroIndex(entries, sp.GetRequiredService<IMediaCatalog>());
+});
+builder.Services.AddSingleton(sp => new VisualEvidenceIndex(
+    sp.GetRequiredService<IOptions<MediaOptions>>().Value.VisualEvidenceFile,
+    sp.GetRequiredService<MediaManifestCatalog>()));
+if (configuration["Services:DetailSearchService"] is not null)
+{
+    builder.Services.AddHttpClient("detail-search", (sp, client) =>
+    {
+        var endpoints = ConfigurationValidation.Endpoints(sp);
+        client.BaseAddress = ConfigurationValidation.WithTrailingSlash(endpoints.DetailSearchService!);
+        client.Timeout = endpoints.SentrySearchTimeout;
+    });
+    builder.Services.AddSingleton(sp => new DetailSearch(
+        new SentrySearchServiceClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("detail-search"))));
+}
 builder.Services.AddHttpClient(ServiceInfoClient.A2uiClientName, (sp, c) =>
     c.BaseAddress = ConfigurationValidation.WithTrailingSlash(ConfigurationValidation.Endpoints(sp).A2uiService!));
 builder.Services.AddHttpClient(ServiceInfoClient.SentrySearchClientName, (sp, c) =>
@@ -98,6 +139,7 @@ SessionEndpoints.Map(app);
 GenerationEndpoints.Map(app);
 ActionEndpoints.Map(app);
 MediaEndpoints.Map(app);
+WebAppHosting.Map(app, configuration);
 
 await app.RunAsync().ConfigureAwait(false);
 

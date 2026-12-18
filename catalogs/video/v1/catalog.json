@@ -6,6 +6,22 @@
   "title": "Video Search Catalog",
   "description": "영상 검색 결과 표시와 구간 재생 컴포넌트 (UC01).",
   "components": {
+    "VideoGrid": {
+      "type": "object",
+      "description": "Grid of candidate thumbnails with a built-in dialog player. Each item shows rank, time range and score. Selecting an item writes {matchRef, startSec, endSec} to the bound selection path.",
+      "properties": {
+        "component": {"const": "VideoGrid"},
+        "items": {
+          "$ref": "common_types.json#/$defs/DynamicValue",
+          "description": "Bind to an array of {matchRef, title, startSec, endSec, score, rank}."
+        },
+        "selection": {
+          "$ref": "common_types.json#/$defs/DynamicValue",
+          "description": "Two-way binding that receives the selected item."
+        }
+      },
+      "required": ["component", "items", "selection"]
+    },
     "VideoResultList": {
       "type": "object",
       "description": "Ranked list of video search results. Each item shows rank, time range and score. Selecting an item writes {matchRef, startSec, endSec} to the bound selection path.",
@@ -19,6 +35,26 @@
           "$ref": "common_types.json#/$defs/DynamicValue",
           "description": "Two-way binding that receives the selected item."
         }
+      },
+      "required": ["component", "items", "selection"]
+    },
+    "VideoMetrics": {
+      "type": "object",
+      "description": "Compare recorded altitude or gyroscope measurements across segments. Show only columns with two or more samples. Row selection follows the shared player selection.",
+      "properties": {
+        "component": {"const": "VideoMetrics"},
+        "items": {"$ref": "common_types.json#/$defs/DynamicValue", "description": "Bound segment results with optional peakAltitudeM, deltaAltitudeM, rotationDps and jitterDps."},
+        "selection": {"$ref": "common_types.json#/$defs/DynamicValue", "description": "Two-way binding to the selected segment."}
+      },
+      "required": ["component", "items", "selection"]
+    },
+    "VideoScoreChart": {
+      "type": "object",
+      "description": "Compare search scores. Selecting a bar updates the same selection as the player.",
+      "properties": {
+        "component": {"const": "VideoScoreChart"},
+        "items": {"$ref": "common_types.json#/$defs/DynamicValue"},
+        "selection": {"$ref": "common_types.json#/$defs/DynamicValue"}
       },
       "required": ["component", "items", "selection"]
     },
@@ -38,7 +74,10 @@
   "$defs": {
     "anyComponent": {
       "oneOf": [
+        {"$ref": "#/components/VideoGrid"},
         {"$ref": "#/components/VideoResultList"},
+        {"$ref": "#/components/VideoMetrics"},
+        {"$ref": "#/components/VideoScoreChart"},
         {"$ref": "#/components/VideoPlayer"}
       ],
       "discriminator": {"propertyName": "component"}

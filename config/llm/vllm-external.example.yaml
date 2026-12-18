@@ -5,6 +5,8 @@ baseUrl: http://gpu-host:8000/v1
 model: Qwen/Qwen3-32B               # 서버의 --served-model-name
 apiKeyEnv: LLM_API_KEY
 structuredOutput: {mode: json_schema}
+chatTemplateKwargs: {enable_thinking: false}   # Qwen3: 사고 출력 끔. 다른 모델이면 null
+startupTimeoutSec: null
 sampling: {temperature: 0.2, topP: 0.95, maxTokens: 4096, seed: 42}
 timeouts: {connectMs: 3000, requestMs: 120000}
 managed: null

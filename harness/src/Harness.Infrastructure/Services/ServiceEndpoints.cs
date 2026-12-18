@@ -11,6 +11,8 @@ public sealed class ServiceEndpoints
 
     public Uri? SentrySearchService { get; init; }
 
+    public Uri? DetailSearchService { get; init; }
+
     public TimeSpan A2uiTimeout { get; init; } = TimeSpan.FromSeconds(180);
 
     public TimeSpan SentrySearchTimeout { get; init; } = TimeSpan.FromSeconds(60);

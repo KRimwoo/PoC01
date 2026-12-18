@@ -26,6 +26,8 @@ public interface IGenerationStore
     Task<IReadOnlyList<GenerationEvent>> GetEventsAsync(string generationId, long afterSeq, CancellationToken ct);
 
     /// <summary>Surface에 적용된 메시지 누적본. a2ui-service 요청의 priorMessages 원천이다.</summary>
+    Task<SurfaceSnapshot?> PreviousResultAsync(string sessionId, CancellationToken ct);
+
     Task<SurfaceSnapshot?> GetSurfaceAsync(string sessionId, string surfaceId, CancellationToken ct);
 
     Task SaveSurfaceAsync(SurfaceSnapshot snapshot, CancellationToken ct);

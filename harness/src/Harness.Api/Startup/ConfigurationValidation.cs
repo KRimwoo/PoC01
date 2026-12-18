@@ -21,6 +21,9 @@ internal static class ConfigurationValidation
             .ValidateOnStart();
         services.AddOptions<ServiceEndpoints>().Bind(configuration.GetSection(ServiceEndpoints.SectionName))
             .Validate(o => o.A2uiService is { IsAbsoluteUri: true }, "Services:A2uiService 설정이 필요하다.")
+            .Validate(o => o.DetailSearchService is null ||
+                (o.DetailSearchService is { IsAbsoluteUri: true, Scheme: "http" or "https" } &&
+                 o.DetailSearchService != o.SentrySearchService), "세부 검색에는 별도의 HTTP 서비스 주소가 필요합니다.")
             .Validate(o => o.SentrySearchService is { IsAbsoluteUri: true }, "Services:SentrySearchService 설정이 필요하다.")
             .ValidateOnStart();
         services.AddOptions<StorageOptions>().Bind(configuration.GetSection(StorageOptions.SectionName))
@@ -30,10 +33,14 @@ internal static class ConfigurationValidation
             .Validate(o => !string.IsNullOrWhiteSpace(o.VideoRoot), "Media:VideoRoot 설정이 필요하다.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.WorkRoot), "Media:WorkRoot 설정이 필요하다.")
             .Validate(o => !string.IsNullOrWhiteSpace(o.ManifestPath), "Media:ManifestPath 설정이 필요하다.")
+            // 썸네일은 패키지에 포함된 ffmpeg로만 만든다(ADR-011). 시스템 PATH의 ffmpeg로 대체하지 않는다.
+            .Validate(o => o.FfmpegPath is { } p && Path.IsPathFullyQualified(p) && File.Exists(p), "Media:FfmpegPath (패키지 ffmpeg 절대 경로, 존재해야 함) 설정이 필요하다.")
+            .Validate(o => o.TitlesFile is null || (Path.IsPathFullyQualified(o.TitlesFile) && File.Exists(o.TitlesFile)), "Media:TitlesFile은 존재하는 절대 경로여야 한다.")
             .ValidateOnStart();
         services.AddOptions<VideoWorkflowOptions>().Bind(configuration.GetSection(VideoWorkflowOptions.SectionName))
-            .Validate(o => VideoWorkflowOptions.ComposeStrategies.Contains(o.ComposeStrategy ?? ""), "VideoWorkflow:ComposeStrategy (baseline | fallback_only) 설정이 필요하다.")
+            .Validate(o => VideoWorkflowOptions.ComposeStrategies.Contains(o.ComposeStrategy ?? ""), "VideoWorkflow:ComposeStrategy (baseline | fallback_only | dynamic | adaptive) 설정이 필요하다.")
             .Validate(o => o.MaxComposeAttempts is >= 1 and <= 5, "VideoWorkflow:MaxComposeAttempts는 1~5여야 한다.")
+            .Validate(o => o.EnableTaskContract is not null, "VideoWorkflow:EnableTaskContract (true | false) 설정이 필요하다.")
             .ValidateOnStart();
     }
 

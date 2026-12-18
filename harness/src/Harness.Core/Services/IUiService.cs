@@ -14,14 +14,14 @@ public interface IUiService
 
 public sealed record IntentRequest(string Text, IReadOnlyList<string> AllowedWorkflows, string Locale);
 
-public sealed record Intent(string Workflow, string Query, int TopK);
+public sealed record Intent(string Workflow, string Query, int TopK, string? Scene = null, string? Route = null);
 
 public sealed record IntentResult(Intent Intent, JsonObject Diagnostics);
 
 public sealed record ProgressRequest(
     string SurfaceId, string Stage, string Message, JsonObject RendererCapabilities, JsonArray PriorMessages);
 
-public sealed record ComposeOptions(string Format, int MaxAttempts, string Strategy);
+public sealed record ComposeOptions(string Format, int MaxAttempts, string Strategy, string? RequestText = null);
 
 public sealed record ComposeRequest(
     string SurfaceId,

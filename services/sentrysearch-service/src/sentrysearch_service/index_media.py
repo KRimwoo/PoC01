@@ -17,6 +17,7 @@ from sentrysearch_service.adapters.config_loader import (
     config_path_from_env,
     load_embedding_config,
 )
+from sentrysearch_service.adapters.library_previews import write_previews
 from sentrysearch_service.adapters.sentrysearch_adapter import EngineSetupError, build_index
 from sentrysearch_service.domain.config import SentrySearchEmbeddingConfig
 from sentrysearch_service.domain.index_manifest import IndexMismatchError
@@ -26,7 +27,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--rebuild", action="store_true", help="조건이 바뀐 기존 인덱스를 지우고 다시 만든다")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--previews-only", action="store_true", help="임베딩 변경 없이 목록 미리보기만 생성")
+    mode.add_argument("--rebuild", action="store_true", help="조건이 바뀐 기존 인덱스를 지우고 다시 만든다")
     args = parser.parse_args(argv)
     try:
         config = load_embedding_config(config_path_from_env())
@@ -38,6 +41,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     started = time.monotonic()
     try:
+        print(f"목록 미리보기 {write_previews(config.media)}개 생성", flush=True)
+        if args.previews_only:
+            return 0
         report = build_index(config, rebuild=args.rebuild, log=lambda line: print(line, flush=True))
     except (EngineSetupError, IndexMismatchError) as exc:
         print(f"오류: {exc}", file=sys.stderr)

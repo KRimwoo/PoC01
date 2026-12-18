@@ -27,11 +27,12 @@ public sealed partial class GenerationPipeline(
     public IReadOnlyCollection<string> WorkflowIds => [.. _workflows.Keys];
 
     public async Task<GenerationRecord> StartAsync(
-        SessionRecord session, string text, JsonObject rendererCapabilities, ServiceScenarios scenarios, CancellationToken ct)
+        SessionRecord session, string text, JsonObject rendererCapabilities, ServiceScenarios scenarios, CancellationToken ct, IReadOnlySet<string>? sources = null)
     {
         var generation = new GenerationRecord(
             Ids.NewGenerationId(), session.SessionId, GenerationState.Accepted, text, rendererCapabilities,
-            clock.GetUtcNow(), EndedAt: null, ErrorCode: null);
+            clock.GetUtcNow(), EndedAt: null, ErrorCode: null)
+        { Sources = sources };
         await store.CreateGenerationAsync(generation, ct).ConfigureAwait(false);
 
         var emitter = new GenerationEmitter(generation.GenerationId, store, hub, clock);
@@ -85,12 +86,18 @@ public sealed partial class GenerationPipeline(
             var outcome = await _workflows[intent.Workflow].RunAsync(context, ct).ConfigureAwait(false);
 
             await store.UpdateGenerationStateAsync(generation.GenerationId, GenerationState.Completed, null, CancellationToken.None).ConfigureAwait(false);
+            var summary = new JsonObject { ["resultCount"] = outcome.ResultCount, ["fallbackUsed"] = outcome.FallbackUsed };
+            if (outcome.TaskContract is not null)
+            {
+                summary["taskContract"] = outcome.TaskContract.DeepClone();
+            }
+
             await emitter.EmitAsync(
                 GenerationEventTypes.Completed,
                 new JsonObject
                 {
                     ["generationId"] = generation.GenerationId,
-                    ["summary"] = new JsonObject { ["resultCount"] = outcome.ResultCount, ["fallbackUsed"] = outcome.FallbackUsed },
+                    ["summary"] = summary,
                 },
                 CancellationToken.None).ConfigureAwait(false);
             await store.SetGenerationDiagnosticsAsync(generation.GenerationId, outcome.Diagnostics, CancellationToken.None).ConfigureAwait(false);
@@ -186,10 +193,15 @@ public sealed partial class GenerationPipeline(
     }
 
     internal static async Task SetStateAsync(
-        IGenerationStore store, GenerationEmitter emitter, GenerationState state, string? detail, CancellationToken ct)
+        IGenerationStore store, GenerationEmitter emitter, GenerationState state, string? detail, CancellationToken ct, JsonObject? output = null)
     {
         await store.UpdateGenerationStateAsync(emitter.GenerationId, state, null, ct).ConfigureAwait(false);
         var data = new JsonObject { ["generationId"] = emitter.GenerationId, ["state"] = StateName(state) };
+        if (output is not null)
+        {
+            data["previousOutput"] = output;
+        }
+
         if (detail is not null)
         {
             data["detail"] = detail;

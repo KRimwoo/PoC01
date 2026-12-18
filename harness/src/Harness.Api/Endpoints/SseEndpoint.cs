@@ -32,21 +32,21 @@ internal static class SseEndpoint
 
         try
         {
-            foreach (var stored in await store.GetEventsAsync(generationId, lastSeq, ct).ConfigureAwait(false))
+            // 완료 상태 갱신과 종료 이벤트 저장 사이에 구독할 수 있다.
+            // 재접속 시에도 종료 이벤트가 실제로 저장된 경우에만 스트림을 닫는다.
+            foreach (var stored in await store.GetEventsAsync(generationId, 0, ct).ConfigureAwait(false))
             {
+                if (stored.Seq <= lastSeq)
+                {
+                    if (GenerationEventTypes.IsTerminal(stored.Type)) return Results.Empty;
+                    continue;
+                }
                 await WriteAsync(response, stored, ct).ConfigureAwait(false);
                 lastSeq = stored.Seq;
                 if (GenerationEventTypes.IsTerminal(stored.Type))
                 {
                     return Results.Empty;
                 }
-            }
-
-            var current = await store.GetGenerationAsync(generationId, ct).ConfigureAwait(false);
-            if (current is not null && GenerationStates.IsTerminal(current.State) && lastSeq > 0)
-            {
-                // 이미 종료 이벤트까지 받은 클라이언트의 재연결: 보낼 것이 없다.
-                return Results.Empty;
             }
 
             var reader = subscription.Reader;

@@ -165,3 +165,15 @@ benchmark/                         시나리오, 실행기 (결과는 Git 제외
 scripts/                           setup, verify, run-<profile>, index, fetch-public-videos, llm-server/, linux-discovery
 docs/                              설계 문서, adr/, references/
 ```
+
+## 복합 검색의 선택적 세부 검증
+
+Harness → 기본 SentrySearch 및 별도 세부 SentrySearch → 같은 영상의 공통 시간대 → FlightIndex → 기존 A2UI 구성·검증 경로. 세부 서비스는 복합 질문에서만 호출하며 기본 서비스의 기동 상태 검사와 별도로 운영한다. [ADR-017](adr/ADR-017-detail-search.md)
+
+## 영상 움직임 추정
+
+원본 영상 → prepare_motion.py → 로컬 JSON → Harness MotionIndex → 근거가 있는 결과 → 기존 A2UI 구성 및 검증. 실측 기록은 별도 평가에서만 참조한다. [ADR-018](adr/ADR-018-motion-estimates.md)
+
+### 구간 검토와 기준 영상 대조
+
+검색 순위와 독립적으로 동기화된 영상 쌍을 오프라인에서 분석한다. prepare_visual_evidence.py가 각 프레임의 밝기 차이를 40 × 38 격자로 요약한다. 절대 밝기 차이의 칸별 평균을 정수로 반올림한 값이 20/255를 넘으면 해당 칸을 표시한다. 실험용 기준이며 실제 장애 정답으로 사용하지 않는다. Harness는 요청한 matchRef에 해당하는 [시작, 종료) 구간의 프레임별 개수와 최대 차이 프레임의 칸 번호만 전달한다. VideoGrid와 VideoPlayer는 같은 ReviewGuide를 사용한다. DifferenceMask는 최대 차이 프레임 정지 상태에서만 표시한다. 기준 자료가 없는 영상은 전후 재생과 감속 재생만 제공한다.

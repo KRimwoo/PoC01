@@ -66,6 +66,7 @@ class SentrySearchEmbeddingConfig(_Strict):
     # 수집 결과 (ADR-009). 인덱싱 대상(인덱스 사본)과 검색 결과 → sourceRef 복원의 원천이다.
     media: MediaLocation
     chunking: ChunkingConfig
+    chunking_by_source: dict[str, ChunkingConfig] = Field(default_factory=dict)
     litellm: LitellmConfig | None
     queue: QueueConfig
 

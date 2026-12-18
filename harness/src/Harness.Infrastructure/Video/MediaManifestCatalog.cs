@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Harness.Core.Video;
@@ -21,10 +23,11 @@ public sealed class MediaManifestCatalog : IMediaCatalog
         RespectRequiredConstructorParameters = true,
     };
 
+    private readonly Dictionary<string, string> _previews = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MediaEntry> _entries;
     private readonly Dictionary<string, VideoFileResolver> _roots;
 
-    public MediaManifestCatalog(string manifestPath, string sourceRoot, string workRoot)
+    public MediaManifestCatalog(string manifestPath, string sourceRoot, string workRoot, IReadOnlyDictionary<string, string>? titles = null)
     {
         _roots = new(StringComparer.Ordinal)
         {
@@ -76,7 +79,16 @@ public sealed class MediaManifestCatalog : IMediaCatalog
                 variants.Add(variant);
             }
 
-            if (!_entries.TryAdd(item.SourceRef, new MediaEntry(item.SourceRef, item.Probe.DurationSec, variants)))
+            // ADR-011: sentrysearch_service.adapters.library_previews.preview_name과 같은 규약.
+            var identity = FormattableString.Invariant($"{item.SourceRef}\n{item.SizeBytes}\n{item.MtimeNs}");
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
+            _previews[item.SourceRef] = $"preview-v1-{hash}.jpg";
+            var title = titles?.GetValueOrDefault(item.SourceRef);
+            var entry = new MediaEntry(item.SourceRef, item.Probe.DurationSec, variants)
+            {
+                Title = string.IsNullOrWhiteSpace(title) ? $"영상 {_entries.Count + 1:D2}" : title,
+            };
+            if (!_entries.TryAdd(item.SourceRef, entry))
             {
                 problems.Add($"중복 sourceRef: {item.SourceRef}");
             }
@@ -87,6 +99,20 @@ public sealed class MediaManifestCatalog : IMediaCatalog
             throw new MediaManifestException(
                 $"수집 manifest 검증 실패 ({problems.Count}건): {string.Join("; ", problems.Take(10))}");
         }
+        Items = _entries.Values.ToArray();
+    }
+
+    public IReadOnlyList<MediaEntry> Items { get; }
+
+    public string? PreviewPath(string sourceRef)
+    {
+        if (!_previews.TryGetValue(sourceRef, out var name) || _roots["work"].Resolve(name) is not { } file)
+        {
+            return null;
+        }
+
+        var info = new FileInfo(file.FullPath);
+        return info.LinkTarget is null && info.Length > 0 ? file.FullPath : null;
     }
 
     public int Count => _entries.Count;

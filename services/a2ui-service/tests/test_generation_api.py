@@ -1,9 +1,11 @@
-from typing import Any
+import json
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import CAPABILITIES, VIDEO_CATALOG_ID, compose_body
+from a2ui_service.domain.tasks.video_components import CATALOG
+from conftest import CAPABILITIES, VIDEO_CATALOG, VIDEO_CATALOG_ID, compose_body
 
 
 def components_by_name(messages: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -190,3 +192,86 @@ def test_info_reports_llm_and_sdk_versions(client: TestClient) -> None:
     assert body["llm"]["model"] == "mock-llm-v1"
     assert body["sdkVersions"]["a2ui-agent-sdk"] == "0.14.1"
     assert VIDEO_CATALOG_ID in [c["catalogId"] for c in body["catalogs"]]
+
+
+def test_dynamic_compiles_chart_and_linked_player(client: TestClient) -> None:
+    request = compose_body(strategy="dynamic")
+    response = client.post("/v1/surfaces/compose", json=request).json()
+    assert not response["fallbackUsed"]
+    assert response["diagnostics"]["strategy"] == "dynamic"
+    surface = response["messages"][0]["createSurface"]
+    nodes = {node["id"]: node for node in surface["components"]}
+    assert nodes["root"]["children"] == ["title", "score_chart", "row_1", "refine_row"]
+    assert nodes["row_1"]["children"] == ["player", "result_list"]
+    assert nodes["score_chart"]["selection"] == nodes["player"]["source"]
+    assert nodes["score_chart"]["items"] == nodes["result_list"]["items"]
+    assert surface["dataModel"]["results"] == request["results"]
+
+
+def test_dynamic_bad_plan_uses_validated_template(client: TestClient) -> None:
+    response = client.post(
+        "/v1/surfaces/compose",
+        json=compose_body(strategy="dynamic"),
+        headers={"X-Mock-Scenario": "malformed"},
+    ).json()
+    assert response["fallbackUsed"]
+    assert response["diagnostics"]["attempts"] == 2
+    assert response["diagnostics"]["validationErrors"]
+    assert "VideoPlayer" in components_by_name(response["messages"])
+
+
+def test_dynamic_empty_skips_model(client: TestClient) -> None:
+    response = client.post("/v1/surfaces/compose", json=compose_body(0, strategy="dynamic")).json()
+    assert response["fallbackUsed"]
+    assert response["diagnostics"]["attempts"] == 0
+    assert "VideoPlayer" not in components_by_name(response["messages"])
+
+
+@pytest.mark.parametrize(("count", "view"), [(0, "Text"), (1, "VideoPlayer"), (3, "VideoGrid")])
+def test_adaptive_review_respects_available_results(client: TestClient, count: int, view: str) -> None:
+    request = compose_body(count, strategy="adaptive")
+    response = client.post("/v1/surfaces/compose", json=request).json()
+    nodes = components_by_name(response["messages"])
+    assert view in nodes
+    assert ("VideoGrid" in nodes) == (count > 1)
+    if count > 1:
+        assert nodes["VideoGrid"]["items"] == {"@path": "/results"}
+        assert nodes["VideoGrid"]["selection"] == {"@path": "/selection"}
+        assert response["messages"][0]["createSurface"]["dataModel"]["results"] == request["results"]
+    assert response["diagnostics"]["attempts"] == int(count > 0)
+
+
+def test_adaptive_overview_and_comparison_share_selection(client: TestClient) -> None:
+    request = compose_body(3, strategy="adaptive")
+    request["query"] = "주차장 장면을 모두 보고 유사도 차이도 알려줘"
+    response = client.post("/v1/surfaces/compose", json=request).json()
+    assert not response["fallbackUsed"]
+    nodes = components_by_name(response["messages"])
+    grid, chart = nodes["VideoGrid"], nodes["VideoScoreChart"]
+    assert chart["items"] == grid["items"] == {"@path": "/results"}
+    assert chart["selection"] == grid["selection"] == {"@path": "/selection"}
+    assert not {"VideoPlayer", "VideoResultList"}.intersection(nodes)
+    assert response["messages"][0]["createSurface"]["dataModel"]["results"] == request["results"]
+
+
+def test_component_semantics_follow_sdk_catalog() -> None:
+    definitions = json.loads(VIDEO_CATALOG.read_text(encoding="utf-8"))["components"]
+    assert {spec.name for spec in CATALOG.values()} == set(definitions)
+    paths = {"source": "$/selection", "selection": "$/selection", "items": "$/results"}
+    for spec in CATALOG.values():
+        props = definitions[spec.name]["properties"]
+        assert spec.bindings == tuple(paths[key] for key in props if key != "component")
+
+
+@pytest.mark.parametrize("covered", [0, 1, 2])
+def test_comparison_requires_shared_observations(client: TestClient, covered: int) -> None:
+    request = compose_body(3, strategy="adaptive")
+    rows = cast(list[dict[str, object]], request["results"])
+    for rank, row in enumerate(rows[:covered]):
+        row.update(peakAltitudeM=120.5 + rank, deltaAltitudeM=-1.25 * rank)
+    rows[2].update(jitterDps=4.7, rotationDps=39.0)
+    response = client.post("/v1/surfaces/compose", json=request).json()
+    assert not response["fallbackUsed"], response["diagnostics"]
+    nodes = components_by_name(response["messages"])
+    assert ("VideoMetrics" in nodes) == (covered == 2)
+    assert response["messages"][0]["createSurface"]["dataModel"]["results"] == request["results"]

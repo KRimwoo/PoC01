@@ -8,8 +8,15 @@ source "$POC_ROOT/scripts/lib/stack.sh"
 [[ $# -ge 1 ]] || { echo "사용법: $0 <mock|local-ai> [playwright 인자...]" >&2; exit 2; }
 profile="$1"; shift
 
+# E2E는 운용 데이터(프로파일 POC_DATA_DIR의 DB·검색 이력)를 건드리지 않는다. 전용 테스트 디렉터리만 쓴다.
+# 영상·수집 결과·인덱스·모델은 읽기만 하므로 프로파일 설정 그대로 공유한다.
+export POC_DATA_DIR="$HOME/.sentrysearchpoc/e2e/$profile"
 stack_load_profile "$profile"
-# E2E 실행마다 저장소를 비운다 (이전 실행의 세션·matchRef가 섞이지 않도록).
+case "$Storage__DatabasePath" in
+  "$POC_DATA_DIR"/*) ;;
+  *) echo "[e2e] 테스트 DB가 테스트 디렉터리 밖에 있다: $Storage__DatabasePath" >&2; exit 2 ;;
+esac
+# 테스트 디렉터리의 DB만 비운다 (이전 실행의 세션·matchRef가 섞이지 않도록).
 rm -f "$Storage__DatabasePath" "$Storage__DatabasePath-wal" "$Storage__DatabasePath-shm"
 
 # 공개 영상 내려받기 → 포맷이 섞인 테스트 라이브러리(VIDEO_ROOT) → 수집(재생본·manifest). 모두 결과가 있으면 재사용한다.

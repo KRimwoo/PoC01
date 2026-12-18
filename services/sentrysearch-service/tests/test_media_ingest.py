@@ -86,3 +86,25 @@ def test_work_dir_inside_source_is_rejected(library: Path, config: MediaConfig) 
 def test_manifest_schema_matches_committed_contract() -> None:
     committed = json.loads((ROOT / "contracts/media-manifest.schema.json").read_text(encoding="utf-8"))
     assert committed == manifest_schema(), "scripts/export-contracts.sh로 계약을 갱신하라"
+
+
+def test_library_previews_are_reusable_without_playback_proxy(tmp_path: Path, config: MediaConfig) -> None:
+    from sentrysearch_service.adapters.library_previews import preview_name, write_previews
+    from sentrysearch_service.domain.config import MediaLocation
+
+    library, work = tmp_path / "library", tmp_path / "work"
+    make_video(library / "clip.mp4", ["-c:v", "libx264"], audio=False)
+    path = work / "media-manifest.json"
+    ingest(library, work, path, config, log=lambda _: None)
+    media = MediaLocation.model_validate({"manifest": path, "sourceRoot": library, "workRoot": work})
+    item = MediaManifest.model_validate_json(path.read_bytes()).items[0]
+    for variant in item.playback:
+        if variant.role == "proxy":
+            (work / variant.ref).unlink()
+    assert write_previews(media) == 1
+    output = work / preview_name(item)
+    assert output.read_bytes().startswith(b"\xff\xd8")
+    assert write_previews(media) == 0
+    assert preview_name(item.model_copy(update={"mtime_ns": item.mtime_ns + 1})) != output.name
+    output.unlink()
+    assert write_previews(media) == 1

@@ -23,10 +23,13 @@ public sealed class WorkflowContext(
 
     public ProgressSurface Progress { get; } = progress;
 
+    public Task<SurfaceSnapshot?> PreviousResultAsync(CancellationToken ct) =>
+        store.PreviousResultAsync(Generation.SessionId, ct);
+
     public string SurfaceIdFor(string prefix) => $"{prefix}-{Generation.GenerationId}";
 
-    public Task SetStateAsync(GenerationState state, string? detail, CancellationToken ct) =>
-        GenerationPipeline.SetStateAsync(store, emitter, state, detail, ct);
+    public Task SetStateAsync(GenerationState state, string? detail, CancellationToken ct, JsonObject? output = null) =>
+        GenerationPipeline.SetStateAsync(store, emitter, state, detail, ct, output);
 
     /// <summary>검증된 메시지를 Surface 스냅샷에 누적하고 a2ui.messages로 전송한다.</summary>
     public Task SendSurfaceAsync(string surfaceId, JsonArray messages, CancellationToken ct) =>

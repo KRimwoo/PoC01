@@ -272,6 +272,12 @@
             ],
             "title": "Dedupethreshold"
           },
+          "highlights": {
+            "default": false,
+            "description": "Rank unusual chunks across the index. Query is a display label only.",
+            "title": "Highlights",
+            "type": "boolean"
+          },
           "minScore": {
             "anyOf": [
               {
@@ -288,6 +294,26 @@
             "minLength": 1,
             "title": "Query",
             "type": "string"
+          },
+          "scoreAllChunks": {
+            "default": false,
+            "title": "Scoreallchunks",
+            "type": "boolean"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources"
           },
           "topK": {
             "maximum": 50.0,

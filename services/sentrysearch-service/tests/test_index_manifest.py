@@ -54,3 +54,11 @@ def test_any_difference_requires_reindex(change: dict[str, object], field: str) 
 def test_unknown_version_is_rejected() -> None:
     with pytest.raises(IndexMismatchError, match="버전"):
         check_identity(stored(IDENTITY, version=2), IDENTITY)
+
+
+def test_per_video_chunking_changes_require_reindex() -> None:
+    short = CHUNKING.model_copy(update={"chunk_duration_sec": 2, "overlap_sec": 0})
+    new = IDENTITY.model_copy(update={"chunking_by_source": {"clip.mp4": short}})
+    with pytest.raises(IndexMismatchError, match="chunkingBySource"):
+        check_identity(stored(IDENTITY), new)
+    check_identity(stored(new), new)

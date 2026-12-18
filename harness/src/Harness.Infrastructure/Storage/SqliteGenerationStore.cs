@@ -119,6 +119,19 @@ public sealed class SqliteGenerationStore(SqliteDatabase database) : IGeneration
         return events;
     }
 
+    public async Task<SurfaceSnapshot?> PreviousResultAsync(string sessionId, CancellationToken ct)
+    {
+        await using var connection = await database.OpenAsync(ct).ConfigureAwait(false);
+        await using var command = Command(connection,
+            """
+            SELECT generation_id FROM generations
+            WHERE session_id = $s AND state = 'completed'
+            ORDER BY ended_at DESC, rowid DESC LIMIT 1
+            """, ("$s", sessionId));
+        var id = await command.ExecuteScalarAsync(ct).ConfigureAwait(false) as string;
+        return id is null ? null : await GetSurfaceAsync(sessionId, "result-" + id, ct).ConfigureAwait(false);
+    }
+
     public async Task<SurfaceSnapshot?> GetSurfaceAsync(string sessionId, string surfaceId, CancellationToken ct)
     {
         await using var connection = await database.OpenAsync(ct).ConfigureAwait(false);

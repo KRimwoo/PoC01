@@ -38,6 +38,16 @@ Mock provider로 수행한 실행은 결과 표에서 별도로 구분한다.
 | 전달 | Surface 단위 검증 후 전달 |
 | 생성 전략 | 결과 Surface는 항상 LLM 생성, Progress는 고정 템플릿 |
 
+### 4.1 결과 화면 생성 방식별 구분 (ADR-010, ADR-011)
+| 방식 | 모델이 만드는 것 | 측정 대상 | 결과 표 |
+|---|---|---|---|
+| `baseline` | A2UI Express 전체 | 생성 성공률(Pass@1), 수정 성공률, 토큰·지연 | 이 문서 §4 Baseline |
+| `dynamic` | 블록 3종(player·list·chart)의 행 배치 JSON. 화면은 서버가 조립 | 배치 정확도(모델 배치 vs 사용자 기대 배치), 템플릿 대체율, 지연 | 별도 표. A2UI 생성 성공률과 합치지 않는다 |
+| `fallback_only` | 없음 (템플릿) | 비교 기준(하한) | — |
+
+- dynamic 배치 정확도 질의 세트: `benchmark/layout/uc01-layout-requests.v1.yaml`. 프롬프트 예시 문장은 쓰지 않는다. 실행: `scripts/bench-layout.sh <profile> [--repeat N]`
+- 첫 결과: `docs/benchmark-reports/2026-12-16-uc01-dynamic-layout.md`
+
 ## 5. 지표
 | 연구 영역 | 지표 | 측정 방법 |
 |---|---|---|

@@ -6,6 +6,7 @@ from poc_common.egress import EgressPolicy
 
 from a2ui_service.adapters.llm.mock import MockLlmProvider
 from a2ui_service.adapters.llm.ollama import OllamaProvider, OllamaSetupError
+from a2ui_service.adapters.llm.openai_compatible import OpenAiCompatibleProvider, OpenAiSetupError
 from a2ui_service.domain.config import LlmConfig, MockLlmConfig, OllamaLlmConfig
 from a2ui_service.domain.llm import LlmError, LlmProvider
 
@@ -23,5 +24,7 @@ def build_llm_provider(config: LlmConfig, policy: EgressPolicy) -> LlmProvider:
             return OllamaProvider(config)
         except (OllamaSetupError, LlmError) as exc:
             raise StartupError(f"Ollama 준비 실패: {exc}") from exc
-    # OpenAI 호환(vLLM) 어댑터는 단계 4에서 추가한다(PLAN). 그 전에는 명시적으로 기동을 거부한다.
-    raise StartupError(f"provider={config.provider} 어댑터는 아직 구현되지 않았다 (단계 4).")
+    try:
+        return OpenAiCompatibleProvider(config)
+    except (OpenAiSetupError, LlmError) as exc:
+        raise StartupError(f"OpenAI 호환 LLM 준비 실패: {exc}") from exc

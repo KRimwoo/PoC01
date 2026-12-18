@@ -10,4 +10,7 @@ public sealed record GenerationRecord(
     JsonObject RendererCapabilities,
     DateTimeOffset StartedAt,
     DateTimeOffset? EndedAt,
-    string? ErrorCode);
+    string? ErrorCode)
+{
+    public IReadOnlySet<string>? Sources { get; init; }
+}

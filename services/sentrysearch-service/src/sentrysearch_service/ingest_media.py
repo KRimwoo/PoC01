@@ -17,7 +17,9 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
+from sentrysearch_service.adapters.library_previews import write_previews
 from sentrysearch_service.adapters.media_ingest import IngestSetupError, ingest
+from sentrysearch_service.domain.config import MediaLocation
 from sentrysearch_service.domain.media import MediaConfig, MediaManifest
 
 
@@ -35,6 +37,7 @@ def manifest_schema() -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ingest_media")
+    parser.add_argument("--with-previews", action="store_true")
     parser.add_argument("--print-schema", action="store_true")
     parser.add_argument("--config", type=Path)
     parser.add_argument("--source-root", type=Path)
@@ -59,6 +62,15 @@ def main(argv: list[str] | None = None) -> int:
         f"완료: 전체 {len(report.manifest.items)}, 새로 처리 {len(report.processed)}, "
         f"재사용 {len(report.reused)}, 실패 {len(report.failed)} → {args.manifest}"
     )
+    if args.with_previews:
+        try:
+            media = MediaLocation.model_validate(
+                {"manifest": args.manifest, "sourceRoot": args.source_root, "workRoot": args.work_root}
+            )
+            print(f"목록 미리보기 {write_previews(media)}개 생성")
+        except Exception as exc:
+            print(f"미리보기 생성 실패: {exc}", file=sys.stderr)
+            return 1
     return 1 if report.failed else 0
 
 

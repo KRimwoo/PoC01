@@ -44,6 +44,15 @@
           },
           "surfaceId": {
             "type": "string"
+          },
+          "videoIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           }
         },
         "required": [
@@ -74,12 +83,51 @@
           },
           "text": {
             "type": "string"
+          },
+          "videoIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           }
         },
         "required": [
           "sessionId",
           "text",
           "rendererCapabilities"
+        ],
+        "type": "object"
+      },
+      "FlightPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "altitude": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "second": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "vehicleAvailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "second",
+          "altitude",
+          "vehicleAvailable"
         ],
         "type": "object"
       },
@@ -117,7 +165,95 @@
         },
         "type": "object"
       },
+      "GyroSample": {
+        "additionalProperties": false,
+        "properties": {
+          "endSec": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "jitter": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "rotation": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "startSec": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "startSec",
+          "endSec",
+          "rotation",
+          "jitter"
+        ],
+        "type": "object"
+      },
       "JsonObject": {
+        "type": "object"
+      },
+      "LibraryVideo": {
+        "additionalProperties": false,
+        "properties": {
+          "durationSec": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "flightSourceFormat": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasFlightData": {
+            "type": "boolean"
+          },
+          "hasGyroData": {
+            "type": "boolean"
+          },
+          "hasMotionData": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "durationSec",
+          "hasFlightData",
+          "hasMotionData",
+          "flightSourceFormat",
+          "hasGyroData"
+        ],
         "type": "object"
       },
       "MediaSource": {
@@ -147,11 +283,40 @@
               "string"
             ]
           },
+          "flight": {
+            "items": {
+              "$ref": "#/components/schemas/FlightPoint"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "gyro": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GyroSample"
+              }
+            ]
+          },
           "sources": {
             "items": {
               "$ref": "#/components/schemas/MediaSource"
             },
             "type": "array"
+          },
+          "visualEvidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VisualEvidence"
+              }
+            ]
           }
         },
         "required": [
@@ -246,6 +411,87 @@
         },
         "required": [
           "sessionId"
+        ],
+        "type": "object"
+      },
+      "VisualEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "counts": {
+            "items": {
+              "format": "int32",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "type": "array"
+          },
+          "firstFrame": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "fps": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "height": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "peakFrame": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "referenceTitle": {
+            "type": "string"
+          },
+          "width": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "referenceTitle",
+          "width",
+          "height",
+          "fps",
+          "firstFrame",
+          "peakFrame",
+          "counts",
+          "cells"
         ],
         "type": "object"
       }
@@ -486,6 +732,98 @@
         ]
       }
     },
+    "/api/library": {
+      "get": {
+        "operationId": "GetLibrary",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryVideo"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/library/{id}/play": {
+      "get": {
+        "operationId": "PlayLibraryVideo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "206": {
+            "description": "Partial Content"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/library/{id}/preview": {
+      "get": {
+        "operationId": "GetLibraryPreview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
     "/api/media/{matchRef}/sources": {
       "get": {
         "operationId": "GetMediaSources",
@@ -509,6 +847,56 @@
               }
             },
             "description": "OK"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          }
+        },
+        "tags": [
+          "Harness.Api"
+        ]
+      }
+    },
+    "/api/media/{matchRef}/thumbnail": {
+      "get": {
+        "operationId": "GetMatchThumbnail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "matchRef",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "frame",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
           },
           "404": {
             "content": {

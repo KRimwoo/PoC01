@@ -1,6 +1,7 @@
 """SentrySearch 모듈 사용 지점 (ADR-002). 이 파일만 `sentrysearch`를 import한다.
 
 사용하는 공개 API: embedder.get_embedder/reset_embedder, store.SentryStore, search.search_footage,
+highlights.rank_highlights,
 chunker.chunk_video/preprocess_chunk/is_still_frame_chunk. `_`로 시작하는 내부 함수는 쓰지 않는다.
 SentrySearch CLI는 쓰지 않는다: DB 경로를 지정할 수 없고(~/.sentrysearch/db)
 ~/.sentrysearch/.env를 읽기 때문이다. SentrySearch에는 타입 정보가 없어 아래 Protocol로 쓰는 범위만 고정한다.
@@ -36,9 +37,11 @@ from sentrysearch_service.domain.index_manifest import (
 from sentrysearch_service.domain.media import MediaManifest
 from sentrysearch_service.domain.search import IndexInfo, ProviderInfo, SearchBackendError, SearchHit
 
-# 이 어댑터가 실제로 검증한 backend. 나머지는 명시적으로 거부한다(확인 전 가정 금지).
-SUPPORTED_BACKENDS = frozenset({"mlx"})
-_DEVICE = {"mlx": "metal"}
+# 이 어댑터가 지원하는 backend. 나머지는 명시적으로 거부한다(확인 전 가정 금지).
+# mlx: macOS에서 실측 검증. local: Linux CUDA(torch) 배포 묶음용 (ADR-021).
+# local의 실제 GPU 장비 검증은 단계 4에서 한다.
+SUPPORTED_BACKENDS = frozenset({"mlx", "local"})
+_QUANTIZE: dict[str, bool | None] = {"auto": None, "true": True, "false": False}
 _SMALL_FILE_BYTES = 32 * 1024 * 1024
 
 
@@ -76,20 +79,28 @@ class _SentrySearch:
     embedder: ModuleType
     store: ModuleType
     search: ModuleType
+    highlights: ModuleType
 
     @classmethod
     def load(cls) -> _SentrySearch:
         try:
             mods = [
                 importlib.import_module(f"sentrysearch.{n}")
-                for n in ("chunker", "embedder", "store", "search")
+                for n in ("chunker", "embedder", "store", "search", "highlights")
             ]
         except ImportError as exc:
-            raise EngineSetupError(f"sentrysearch를 불러올 수 없다 (uv sync --extra mlx): {exc}") from exc
+            msg = f"sentrysearch를 불러올 수 없다 (uv sync --extra mlx | --extra cuda): {exc}"
+            raise EngineSetupError(msg) from exc
         return cls(*mods)
 
-    def get_embedder(self, backend: str, model: str, dimensions: int) -> _Embedder:
-        return cast(_Embedder, self.embedder.get_embedder(backend, model=model, dimensions=dimensions))
+    def get_embedder(self, backend: str, model: str, dimensions: int, quantize: str) -> _Embedder:
+        if backend == "local":
+            embedder = self.embedder.get_embedder(
+                backend, model=model, dimensions=dimensions, quantize=_QUANTIZE[quantize]
+            )
+        else:
+            embedder = self.embedder.get_embedder(backend, model=model, dimensions=dimensions)
+        return cast(_Embedder, embedder)
 
     def reset_embedder(self) -> None:
         self.embedder.reset_embedder()
@@ -109,8 +120,43 @@ class _SentrySearch:
     def preprocess(self, chunk_path: str, height: int, fps: int) -> str:
         return str(self.chunker.preprocess_chunk(chunk_path, target_resolution=height, target_fps=fps))
 
-    def search_footage(self, query: str, store: _Store, n_results: int) -> list[dict[str, Any]]:
+    def search_footage(
+        self, query: str, store: _Store | _SelectedStore, n_results: int
+    ) -> list[dict[str, Any]]:
         return cast(list[dict[str, Any]], self.search.search_footage(query, store, n_results=n_results))
+
+
+class _SelectedStore:
+    """Request-local SDK view. Chroma filters before nearest-neighbour ranking and highlights."""
+
+    def __init__(self, store: _Store, files: list[str], count: int) -> None:
+        self._base: Any = store.collection
+        self._where = {"source_file": {"$in": files}}
+        self._count = count
+        self.collection = self
+
+    def get(self, *, include: list[str]) -> dict[str, Any]:
+        return cast(dict[str, Any], self._base.get(where=self._where, include=include))
+
+    def search(
+        self, embedding: list[float], *, n_results: int, include_embeddings: bool
+    ) -> list[dict[str, Any]]:
+        include = ["metadatas", "distances"]
+        if include_embeddings:
+            include.append("embeddings")
+        data = self._base.query(
+            query_embeddings=[embedding],
+            where=self._where,
+            n_results=min(n_results, self._count),
+            include=include,
+        )
+        hits: list[dict[str, Any]] = []
+        for i, meta in enumerate(data["metadatas"][0]):
+            hit = dict(meta, score=1.0 - data["distances"][0][i])
+            if include_embeddings:
+                hit["embedding"] = data["embeddings"][0][i]
+            hits.append(hit)
+        return hits
 
 
 class EngineSetupError(RuntimeError):
@@ -151,6 +197,34 @@ def prepare_environment(config: SentrySearchEmbeddingConfig) -> None:
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
     if config.cuda_visible_devices is not None:
         os.environ["CUDA_VISIBLE_DEVICES"] = config.cuda_visible_devices
+    if config.backend == "local":
+        # qwen-vl-utils는 torchcodec이 설치되어 있으면 먼저 쓰고,
+        # 실패하면 경고만 남기고 torchvision으로 바꾼다.
+        # SentrySearch(526c9d0)의 torch 2.6 조합에서는 torchvision(PyAV)만 확인된 경로이므로 명시한다.
+        os.environ["FORCE_QWENVL_VIDEO_READER"] = "torchvision"
+
+
+def actual_device(backend: str) -> str:
+    """실제로 쓰는 연산 장치. local은 SentrySearch LocalEmbedder와 같은 순서(cuda → mps → cpu)로 판정한다."""
+    if backend == "mlx":
+        return "metal"
+    try:
+        torch = importlib.import_module("torch")
+    except ImportError as exc:
+        raise EngineSetupError(f"torch를 불러올 수 없다 (uv sync --extra cuda): {exc}") from exc
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def check_device(config: SentrySearchEmbeddingConfig) -> str:
+    """expectedDevice는 선택이 아니라 검증 조건이다: GPU를 기대했는데 CPU로 조용히 도는 것을 막는다."""
+    device = actual_device(config.backend)
+    if config.backend == "local" and config.expected_device not in ("any", device):
+        raise EngineSetupError(f"expectedDevice={config.expected_device}인데 실제 장치는 {device}다.")
+    return device
 
 
 def sentrysearch_commit() -> str:
@@ -158,7 +232,7 @@ def sentrysearch_commit() -> str:
     try:
         raw = importlib.metadata.distribution("sentrysearch").read_text("direct_url.json")
     except importlib.metadata.PackageNotFoundError as exc:
-        raise EngineSetupError("sentrysearch 패키지가 없다 (uv sync --extra mlx).") from exc
+        raise EngineSetupError("sentrysearch 패키지가 없다 (uv sync --extra mlx | --extra cuda).") from exc
     data: object = json.loads(raw or "{}")
     vcs: object = cast(dict[str, object], data).get("vcs_info") if isinstance(data, dict) else None
     commit = cast(dict[str, object], vcs).get("commit_id") if isinstance(vcs, dict) else None
@@ -266,6 +340,11 @@ def build_index(
     )
     media = MediaCatalog.load(config)
 
+    if config.chunking_by_source.keys() - media.index_files.keys():
+        raise EngineSetupError("구간 설정에 수집 목록에 없는 영상이 있습니다.")
+    settings = (config.chunking, *config.chunking_by_source.values())
+    if any(c.overlap_sec >= c.chunk_duration_sec for c in settings):
+        raise EngineSetupError("겹침 길이는 구간 길이보다 짧아야 합니다.")
     previous = read_index_manifest(config.db_path)
     if previous is not None:
         try:
@@ -278,9 +357,9 @@ def build_index(
     elif rebuild and config.db_path.exists():
         shutil.rmtree(config.db_path)
 
-    embedder = ss.get_embedder(config.backend, str(model.path), identity.dimensions)
+    check_device(config)
+    embedder = ss.get_embedder(config.backend, str(model.path), identity.dimensions, config.quantize)
     store = ss.open_store(config.db_path, config.backend, str(model.path))
-    chunking = config.chunking
     report = IndexReport(indexed_chunks=0, reused_chunks=0, skipped_still=0, removed_files=0)
     items: list[IndexedItem] = []
     try:
@@ -294,6 +373,7 @@ def build_index(
         files = sorted(media.index_files.items())
         started = time.monotonic()
         for file_no, (source_ref, path) in enumerate(files, 1):
+            chunking = config.chunking_by_source.get(source_ref, config.chunking)
             chunks = ss.chunk_video(path, chunking.chunk_duration_sec, chunking.overlap_sec)
             stored_chunks = still = 0
             try:
@@ -414,7 +494,8 @@ class SentrySearchProvider:
         self._source_refs = media.source_ref_for()
         self._durations = {i.source_ref: i.probe.duration_sec for i in media.manifest.items}
 
-        self._ss.get_embedder(config.backend, str(self._model.path), identity.dimensions)
+        self._device = check_device(config)
+        self._ss.get_embedder(config.backend, str(self._model.path), identity.dimensions, config.quantize)
         self._store = self._ss.open_store(config.db_path, config.backend, str(self._model.path))
         if self._store.collection.count() == 0:
             raise EngineSetupError("인덱스 컬렉션이 비어 있다.")
@@ -430,7 +511,7 @@ class SentrySearchProvider:
             backend=self._config.backend,
             model=self._model.name,
             model_fingerprint=self._model.fingerprint,
-            device=_DEVICE.get(self._config.backend),
+            device=self._device,
             dimensions=m.identity.dimensions,
             quantize=self._config.quantize,
             collection=self._index.collection,
@@ -440,6 +521,9 @@ class SentrySearchProvider:
                 "chunking": m.identity.chunking.model_dump(by_alias=True),
                 "items": len(m.items),
                 "chunks": sum(i.chunks for i in m.items),
+                "chunksByVideo": {
+                    hashlib.sha256(i.source_ref.encode()).hexdigest()[:16]: i.chunks for i in m.items
+                },
             },
             sentrysearch_commit=self._commit,
         )
@@ -447,9 +531,23 @@ class SentrySearchProvider:
     def index(self) -> IndexInfo:
         return self._index
 
-    def search_text(self, query: str, top_k: int) -> list[SearchHit]:
+    def search_text(
+        self, query: str, top_k: int, *, highlights: bool = False, sources: frozenset[str] | None = None
+    ) -> list[SearchHit]:
         try:
-            raw = self._ss.search_footage(query, self._store, top_k)
+            store: _Store | _SelectedStore = self._store
+            if sources is not None:
+                files = [path for path, ref in self._source_refs.items() if ref in sources]
+                count = sum(i.chunks for i in self._manifest.items if i.source_ref in sources)
+                if not files or not count:
+                    return []
+                store = _SelectedStore(self._store, files, count)
+            if highlights:
+                raw = self._ss.highlights.rank_highlights(
+                    store, count=top_k, method="knn", neighbors=10, dedupe_threshold=0.9
+                )
+            else:
+                raw = self._ss.search_footage(query, store, top_k)
         except Exception as exc:  # SentrySearch·chromadb·MLX 내부 오류는 한 종류로 보고한다.
             raise SearchBackendError(f"SentrySearch 검색 실패: {type(exc).__name__}") from exc
         hits: list[SearchHit] = []

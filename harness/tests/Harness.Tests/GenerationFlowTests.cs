@@ -27,6 +27,11 @@ public sealed class GenerationFlowTests
             events.Select(e => e.Type));
         Assert.Equal(Enumerable.Range(1, events.Count).Select(i => $"{generationId}:{i}"), events.Select(e => e.Id));
 
+        var times = events.Where(e => e.Type is "generation.state" or "generation.completed")
+            .Select(e => (long)e.Data["elapsedMs"]!).ToList();
+        Assert.True(times[0] >= 0);
+        Assert.Equal(times.Order(), times);
+
         // UC01-R1: Progress Surface가 결과 Surface보다 먼저 온다.
         var surfaces = events.Where(e => e.Type == "a2ui.messages").Select(e => (string)e.Data["surfaceId"]!).ToList();
         Assert.Equal($"progress-{generationId}", surfaces[0]);
@@ -164,6 +169,7 @@ public sealed class GenerationFlowTests
         var replay = await HarnessApi.ReadEventsAsync(client, generationId, lastEventId: $"{generationId}:3");
 
         Assert.Equal(all.Skip(3).Select(e => e.Id), replay.Select(e => e.Id));
+        Assert.Empty(await HarnessApi.ReadEventsAsync(client, generationId, lastEventId: all[^1].Id));
     }
 
     [Fact]

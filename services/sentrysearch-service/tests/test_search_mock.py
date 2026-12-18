@@ -87,3 +87,23 @@ def test_info_reports_mock_provider_and_policy(client: TestClient) -> None:
     assert body["provider"] == "mock"
     assert body["egressPolicy"] == "local-only"
     assert body["validatedAt"]
+
+
+def test_mock_does_not_claim_full_index_coverage(client: TestClient) -> None:
+    response = client.post("/v1/search/text", json={"query": "공원", "topK": 1, "scoreAllChunks": True})
+    assert response.status_code == 400
+    assert response.json()["code"] == "INVALID_REQUEST"
+
+
+def test_highlights_requires_a_real_index(client: TestClient) -> None:
+    response = client.post("/v1/search/text", json={"query": "드문 장면", "topK": 3, "highlights": True})
+    assert response.status_code == 400
+
+
+def test_scope_precedes_top_k(client: TestClient) -> None:
+    path = "/v1/search/text"
+    hits = client.post(path, json={"query": "q", "topK": 10}).json()["results"]
+    other = next(h for h in hits if h["sourceRef"] != hits[0]["sourceRef"])
+    body = {"query": "q", "topK": 1, "sources": [other["sourceRef"]]}
+    assert client.post(path, json=body).json()["results"] == [other]
+    assert client.post(path, json={**body, "sources": []}).status_code == 400

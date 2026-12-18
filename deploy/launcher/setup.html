@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SentrySearch PoC 설정</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --muted: #888; --err: #d33; --ok: #2a7; --accent: #3b6fd8; }
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans KR", sans-serif; margin: 0; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px 6px; margin: 0 0 18px; }
+  legend { font-weight: 600; padding: 0 6px; }
+  label { display: block; margin: 0 0 12px; }
+  label > span { display: block; font-weight: 500; margin-bottom: 4px; }
+  label small { display: block; color: var(--muted); font-weight: 400; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; font: inherit;
+    background: transparent; color: inherit; }
+  input[type=checkbox] { width: auto; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .err { color: var(--err); font-size: 13px; margin-top: 3px; }
+  .bad input, .bad select { border-color: var(--err); }
+  .hint { color: var(--ok); font-size: 13px; margin-top: 3px; }
+  details { margin: 0 0 12px; }
+  summary { cursor: pointer; color: var(--muted); margin-bottom: 10px; }
+  .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button { padding: 9px 16px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit;
+    font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .notice { border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; border: 1px solid var(--line); }
+  .notice.error { border-color: var(--err); color: var(--err); white-space: pre-wrap; }
+  .notice.warn { border-color: #c90; }
+  ol.steps { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  ol.steps li::before { content: "○ "; }
+  ol.steps li.running::before { content: "◐ "; color: var(--accent); }
+  ol.steps li.done::before, ol.steps li.skipped::before { content: "● "; color: var(--ok); }
+  ol.steps li.running { font-weight: 600; }
+  pre.log { max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+    font-size: 12px; white-space: pre-wrap; margin: 0; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SentrySearch PoC 설정</h1>
+  <p class="sub" id="bundle">설정을 불러오는 중…</p>
+
+  <div id="fatal" class="notice error hidden"></div>
+
+  <form id="form" class="hidden" autocomplete="off">
+    <fieldset>
+      <legend>영상과 데이터</legend>
+      <label data-key="paths.video_root"><span>영상 폴더 <small>원본 영상이 있는 폴더 (하위 폴더 포함, 읽기만 함)</small></span>
+        <input name="paths.video_root" placeholder="/data/videos" required></label>
+      <label data-key="paths.data_dir"><span>데이터 폴더 <small>재생본·검색 인덱스·DB·로그를 저장 (영상 폴더 밖)</small></span>
+        <input name="paths.data_dir" placeholder="/data/sentrysearch-poc" required></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>영상 임베딩 모델 (SentrySearch)</legend>
+      <label data-key="embedding.model_dir"><span>모델 폴더 <small>Qwen3-VL-Embedding 모델 폴더 (config.json이 있는 곳)</small></span>
+        <input name="embedding.model_dir" placeholder="/models/Qwen3-VL-Embedding-2B" required></label>
+      <div class="row">
+        <label data-key="embedding.device"><span>연산 장치 <small>기대한 장치가 아니면 시작하지 않음</small></span>
+          <select name="embedding.device"></select></label>
+        <label data-key="embedding.cuda_visible_devices" class="cuda-only"><span>GPU 번호 <small>CUDA_VISIBLE_DEVICES, 비우면 미지정</small></span>
+          <input name="embedding.cuda_visible_devices" placeholder="0"></label>
+      </div>
+      <details><summary>고급: 양자화·구간 설정 (바꾸면 재인덱싱)</summary>
+        <div class="row">
+          <label data-key="embedding.quantize"><span>4-bit 양자화</span><select name="embedding.quantize"></select></label>
+          <label data-key="embedding.dimensions"><span>임베딩 차원</span><input name="embedding.dimensions" type="number"></label>
+          <label data-key="embedding.chunk_duration_sec"><span>구간 길이(초)</span><input name="embedding.chunk_duration_sec" type="number"></label>
+          <label data-key="embedding.overlap_sec"><span>구간 겹침(초)</span><input name="embedding.overlap_sec" type="number"></label>
+          <label data-key="embedding.target_height"><span>인덱싱 해상도(높이)</span><input name="embedding.target_height" type="number"></label>
+          <label data-key="embedding.target_fps"><span>인덱싱 FPS</span><input name="embedding.target_fps" type="number"></label>
+        </div>
+        <label><input type="checkbox" name="embedding.skip_still"> 정지 화면 구간 건너뛰기</label>
+      </details>
+    </fieldset>
+
+    <fieldset>
+      <legend>생성형 LLM (질문 해석·화면 구성)</legend>
+      <label data-key="llm.mode"><span>사용 방식</span>
+        <select name="llm.mode">
+          <option value="external">이미 실행 중인 서버에 연결 (vLLM 등 OpenAI 호환)</option>
+          <option value="managed">이 프로그램이 vLLM을 직접 실행</option>
+        </select></label>
+      <label data-key="llm.base_url"><span>서버 주소 <small>예: http://127.0.0.1:8000/v1</small></span>
+        <input name="llm.base_url" required></label>
+      <div class="managed-only">
+        <label data-key="llm.model_dir"><span>LLM 모델 폴더 <small>예: Qwen3-4B 폴더 (config.json이 있는 곳)</small></span>
+          <input name="llm.model_dir" placeholder="/models/Qwen3-4B"></label>
+        <label data-key="llm.vllm_executable"><span>vllm 실행 파일 <small>예: /opt/vllm/.venv/bin/vllm (기존 설치를 그대로 사용)</small></span>
+          <input name="llm.vllm_executable" placeholder="/opt/vllm/bin/vllm"></label>
+      </div>
+      <label data-key="llm.model"><span>모델 이름 <small>서버에 등록된 이름 (직접 실행이면 이 이름으로 등록)</small></span>
+        <input name="llm.model" list="llm-models" required><datalist id="llm-models"></datalist></label>
+      <div class="actions external-only" style="margin:-4px 0 12px">
+        <button type="button" id="fetch-models">서버에서 모델 목록 가져오기</button><span id="models-hint" class="hint"></span>
+      </div>
+      <details><summary>고급: 샘플링·시간 제한·구조화 출력</summary>
+        <div class="row">
+          <label data-key="llm.structured_output"><span>구조화 출력</span><select name="llm.structured_output"></select></label>
+          <label data-key="llm.api_key_env"><span>API 키 환경변수 이름 <small>없으면 비움</small></span><input name="llm.api_key_env"></label>
+          <label data-key="llm.temperature"><span>temperature</span><input name="llm.temperature" type="number" step="0.05"></label>
+          <label data-key="llm.top_p"><span>top_p</span><input name="llm.top_p" type="number" step="0.05"></label>
+          <label data-key="llm.max_tokens"><span>max_tokens</span><input name="llm.max_tokens" type="number"></label>
+          <label data-key="llm.seed"><span>seed</span><input name="llm.seed" type="number"></label>
+          <label data-key="llm.request_timeout_sec"><span>요청 시간 제한(초)</span><input name="llm.request_timeout_sec" type="number"></label>
+          <label data-key="llm.startup_timeout_sec"><span>직접 실행 시 로딩 대기(초)</span><input name="llm.startup_timeout_sec" type="number"></label>
+        </div>
+        <label data-key="llm.vllm_args"><span>vLLM 추가 인자 <small>직접 실행 전용, 공백으로 구분</small></span><input name="llm.vllm_args"></label>
+        <label><input type="checkbox" name="llm.disable_thinking"> Qwen3 사고(thinking) 출력 끄기</label>
+      </details>
+    </fieldset>
+
+    <fieldset>
+      <legend>접속</legend>
+      <div class="row">
+        <label data-key="server.host"><span>접속 주소 <small>다른 PC에서 접속하려면 0.0.0.0</small></span><input name="server.host"></label>
+        <label data-key="server.port"><span>포트</span><input name="server.port" type="number"></label>
+      </div>
+      <details><summary>고급: 내부 서비스 포트·화면 구성 방식</summary>
+        <div class="row">
+          <label data-key="server.search_service_port"><span>영상 검색 서비스 포트</span><input name="server.search_service_port" type="number"></label>
+          <label data-key="server.ui_service_port"><span>화면 생성 서비스 포트</span><input name="server.ui_service_port" type="number"></label>
+          <label data-key="ui.compose_strategy"><span>결과 화면 구성 방식</span><select name="ui.compose_strategy"></select></label>
+        </div>
+      </details>
+    </fieldset>
+
+    <div id="report" class="hidden"></div>
+    <div class="actions">
+      <button type="button" id="check">경로·연결 확인</button>
+      <button type="submit" class="primary" id="save">저장하고 시작</button>
+      <label style="margin:0"><input type="checkbox" id="rebuild"> 검색 인덱스 새로 만들기</label>
+    </div>
+  </form>
+
+  <section id="progress" class="hidden">
+    <h2 style="font-size:18px">준비 중</h2>
+    <p class="sub">첫 실행은 패키지 설치와 영상 인덱싱 때문에 오래 걸릴 수 있습니다. 이 창을 닫아도 진행은 계속됩니다.</p>
+    <ol class="steps" id="steps"></ol>
+    <div id="progress-error" class="notice error hidden"></div>
+    <pre class="log" id="log"></pre>
+    <div class="actions hidden" id="retry-box" style="margin-top:12px"><button type="button" id="back">설정으로 돌아가기</button></div>
+  </section>
+</main>
+<script>
+const token = new URLSearchParams(location.search).get('token') || '';
+const $ = (s) => document.querySelector(s);
+const form = $('#form');
+let state = null;
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'X-Setup-Token': token, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function field(key) { return form.elements.namedItem(key); }
+
+function fill(values, choices) {
+  for (const [key, options] of Object.entries(choices)) {
+    const el = field(key);
+    if (el && el.tagName === 'SELECT' && el.options.length === 0) {
+      for (const o of options) el.add(new Option(o, o));
+    }
+  }
+  for (const [section, entries] of Object.entries(values)) {
+    for (const [k, v] of Object.entries(entries)) {
+      const el = field(`${section}.${k}`);
+      if (!el) continue;
+      if (el.type === 'checkbox') el.checked = v;
+      else if (Array.isArray(v)) el.value = v.join(' ');
+      else el.value = v;
+    }
+  }
+  toggleMode();
+}
+
+function collect() {
+  const values = structuredClone(state.values);
+  for (const [section, entries] of Object.entries(values)) {
+    for (const [k, v] of Object.entries(entries)) {
+      const el = field(`${section}.${k}`);
+      if (!el) continue;
+      if (typeof v === 'boolean') entries[k] = el.checked;
+      else if (Array.isArray(v)) entries[k] = el.value.trim() ? el.value.trim().split(/\s+/) : [];
+      else if (typeof v === 'number') entries[k] = el.value === '' ? NaN : Number(el.value);
+      else entries[k] = el.value.trim();
+    }
+  }
+  return values;
+}
+
+function toggleMode() {
+  const managed = field('llm.mode').value === 'managed';
+  document.querySelectorAll('.managed-only').forEach((e) => e.classList.toggle('hidden', !managed));
+  document.querySelectorAll('.external-only').forEach((e) => e.classList.toggle('hidden', managed));
+}
+
+function showReport(result) {
+  document.querySelectorAll('[data-key]').forEach((l) => {
+    l.classList.remove('bad');
+    l.querySelector('.err')?.remove();
+    l.querySelector('.hint')?.remove();
+  });
+  for (const [key, msg] of Object.entries(result.errors || {})) {
+    const label = document.querySelector(`[data-key="${key}"]`) || form.querySelector('.actions');
+    label.classList.add('bad');
+    const div = document.createElement('div');
+    div.className = 'err';
+    div.textContent = msg;
+    label.appendChild(div);
+  }
+  const info = result.info || {};
+  const hint = (key, text) => {
+    const label = document.querySelector(`[data-key="${key}"]`);
+    if (!label || label.classList.contains('bad')) return;
+    const div = document.createElement('div');
+    div.className = 'hint';
+    div.textContent = text;
+    label.appendChild(div);
+  };
+  if (info.videoCount !== undefined) hint('paths.video_root', `영상 ${info.videoCount}개를 찾았습니다.`);
+  if (info.dataFreeGb !== undefined) hint('paths.data_dir', `여유 공간 ${info.dataFreeGb} GB`);
+  if (info.embeddingModel) hint('embedding.model_dir', `모델 종류: ${info.embeddingModel.modelType}`);
+  if (info.llmModels) { setModels(info.llmModels); hint('llm.base_url', `연결됨 · 모델 ${info.llmModels.length}개`); }
+  const box = $('#report');
+  const warnings = result.warnings || [];
+  box.className = warnings.length ? 'notice warn' : 'hidden';
+  box.textContent = warnings.join('\n');
+}
+
+function setModels(models) {
+  const list = $('#llm-models');
+  list.replaceChildren(...models.map((m) => new Option(m, m)));
+  if (!field('llm.model').value && models.length === 1) field('llm.model').value = models[0];
+}
+
+async function check() {
+  $('#check').disabled = true;
+  try { const r = await api('/__setup/validate', { values: collect() }); showReport(r); return r; }
+  catch (e) { showReport({ errors: { 'form': e.message } }); alert(e.message); return null; }
+  finally { $('#check').disabled = false; }
+}
+
+async function poll(target) {
+  const p = await api('/__setup/progress').catch(() => null);
+  if (p) {
+    $('#steps').replaceChildren(...p.steps.map((s) => {
+      const li = document.createElement('li'); li.textContent = s.name; li.className = s.status; return li;
+    }));
+    const log = $('#log');
+    const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 20;
+    log.textContent = p.lines.join('\n');
+    if (atBottom) log.scrollTop = log.scrollHeight;
+    if (p.phase === 'failed') {
+      const err = $('#progress-error'); err.textContent = p.error; err.classList.remove('hidden');
+      $('#retry-box').classList.remove('hidden');
+      return;
+    }
+    if (p.phase === 'handoff') { waitForApp(target); return; }
+  }
+  setTimeout(() => poll(target), 1000);
+}
+
+async function waitForApp(target) {
+  $('#steps').querySelectorAll('li').forEach((x) => { if (x.textContent === '화면 서버') x.className = 'running'; });
+  for (;;) {
+    try {
+      const res = await fetch(new URL('/health/ready', target), { cache: 'no-store' });
+      if (res.ok) { location.href = target; return; }
+    } catch { /* 설정 서버가 내려가고 화면 서버가 올라오는 중 */ }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#save').disabled = true;
+  try {
+    const values = collect();
+    const r = await api('/__setup/save', { values, rebuild: $('#rebuild').checked });
+    showReport(r);
+    if (!r.ok) return;
+    const host = ['0.0.0.0', '::'].includes(values.server.host) ? location.hostname : values.server.host;
+    const target = `${location.protocol}//${host}:${values.server.port}/`;
+    form.classList.add('hidden');
+    $('#progress').classList.remove('hidden');
+    $('#progress-error').classList.add('hidden');
+    $('#retry-box').classList.add('hidden');
+    poll(target);
+  } catch (err) { alert(err.message); }
+  finally { $('#save').disabled = false; }
+});
+$('#check').addEventListener('click', check);
+$('#back').addEventListener('click', () => { $('#progress').classList.add('hidden'); form.classList.remove('hidden'); });
+field('llm.mode').addEventListener('change', toggleMode);
+$('#fetch-models').addEventListener('click', async () => {
+  $('#models-hint').textContent = '';
+  try {
+    const r = await api('/__setup/llm-models', { base_url: field('llm.base_url').value, api_key_env: field('llm.api_key_env').value });
+    setModels(r.models);
+    $('#models-hint').textContent = r.models.length ? `모델: ${r.models.join(', ')}` : '등록된 모델이 없습니다.';
+  } catch (e) { $('#models-hint').textContent = ''; alert(e.message); }
+});
+
+(async () => {
+  try {
+    state = await api('/__setup/state');
+    $('#bundle').textContent = `묶음 ${state.bundle.version} · ${state.bundle.target} · 임베딩 ${state.bundle.embeddingBackend} · 설정 파일 ${state.configFile}`;
+    fill(state.values, state.choices);
+    if (state.bundle.embeddingBackend !== 'local') {
+      document.querySelectorAll('.cuda-only').forEach((e) => e.classList.add('hidden'));
+    }
+    form.classList.remove('hidden');
+    const p = await api('/__setup/progress');
+    if (p.phase === 'running' || p.phase === 'handoff') {
+      form.classList.add('hidden'); $('#progress').classList.remove('hidden');
+      poll(`${location.protocol}//${location.host}/`);
+    }
+  } catch (e) {
+    const f = $('#fatal'); f.textContent = e.message; f.classList.remove('hidden');
+  }
+})();
+</script>
+</body>
+</html>

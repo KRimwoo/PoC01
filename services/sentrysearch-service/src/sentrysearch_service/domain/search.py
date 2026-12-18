@@ -42,7 +42,9 @@ class SearchProvider(Protocol):
 
     def index(self) -> IndexInfo: ...
 
-    def search_text(self, query: str, top_k: int) -> list[SearchHit]: ...
+    def search_text(
+        self, query: str, top_k: int, *, highlights: bool = False, sources: frozenset[str] | None = None
+    ) -> list[SearchHit]: ...
 
 
 class SearchBackendError(RuntimeError):

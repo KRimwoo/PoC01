@@ -68,6 +68,19 @@ class OllamaStructuredOutput(_Strict):
 class OpenAiCompatibleLlmConfig(_ServerLlmConfig):
     provider: Literal["openai_compatible"]
     structured_output: OpenAiStructuredOutput
+    # vLLM chat template 인자(예: Qwen3 {"enable_thinking": false}).
+    # 서버 기본값에 맡기지 않도록 명시한다(null 허용).
+    chat_template_kwargs: dict[str, bool | int | str] | None
+    # managed 모드에서 서버 준비(모델 로딩)를 기다리는 최대 시간.
+    startup_timeout_sec: Annotated[int, Field(ge=1, le=3600)] | None
+
+    @model_validator(mode="after")
+    def _managed_engine(self) -> Self:
+        if self.managed is not None and self.managed.engine != "vllm":
+            raise ValueError("provider=openai_compatible의 managed.engine은 vllm이어야 한다.")
+        if (self.managed is not None) != (self.startup_timeout_sec is not None):
+            raise ValueError("startupTimeoutSec는 serverMode=managed일 때만, 그리고 반드시 있어야 한다.")
+        return self
 
 
 class OllamaLlmConfig(_ServerLlmConfig):

@@ -107,3 +107,93 @@ describe('video catalog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('결과 목록 형식이 올바르지 않습니다.')
   })
 })
+
+it('links a dynamically added score chart to the list and player', async () => {
+  const processor = createA2uiProcessor({ loadMedia: fakeMedia })
+  const surface = resultSurface(RESULTS)
+  const nodes = surface.createSurface.components
+  nodes.push({ ...nodes[0]!, id: 'chart', component: 'VideoScoreChart' })
+  nodes.find(node => node.id === 'root')!.children!.unshift('chart')
+  render(<AgentSurfaces processor={processor} />)
+  await act(async () => {
+    expect(applyMessages(processor, [surface])).toEqual([])
+  })
+  const chart = await screen.findByRole('region', { name: '검색 점수 비교' })
+  await act(async () => {
+    fireEvent.click(within(chart).getByRole('button', { name: /2위/ }))
+  })
+  expect((await screen.findAllByTestId('video-result'))[1]).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText(/전체 0:40.0/)).toBeInTheDocument()
+})
+
+it('opens the selected candidate in the grid player', async () => {
+  const processor = createA2uiProcessor({ loadMedia: fakeMedia })
+  const surface = resultSurface(RESULTS)
+  const nodes = surface.createSurface.components
+  nodes[0]!.component = 'VideoGrid'
+  nodes.splice(1, 1)
+  nodes[1]!.children = ['list']
+  render(<AgentSurfaces processor={processor} />)
+  await act(async () => {
+    expect(applyMessages(processor, [surface])).toEqual([])
+  })
+  expect(screen.queryByTestId('video-player')).toBeNull()
+  const dialog = document.querySelector('dialog')!
+  dialog.showModal = () => dialog.setAttribute('open', '')
+  fireEvent.click((await screen.findAllByTestId('video-result'))[1]!)
+  expect(await screen.findByTestId('video-player')).toHaveAttribute('data-start-sec', '18.5')
+  fireEvent(dialog, new Event('close'))
+  expect(screen.queryByTestId('video-player')).toBeNull()
+})
+
+it('compares recorded values, preserves zero and selects the corresponding video', async () => {
+  const processor = createA2uiProcessor({ loadMedia: fakeMedia })
+  const surface = resultSurface([
+    { ...RESULTS[0], deltaAltitudeM: 0, jitterDps: 5 },
+    { ...RESULTS[1], deltaAltitudeM: -2.5 },
+  ])
+  const nodes = surface.createSurface.components
+  nodes.push({ ...nodes[0]!, id: 'metrics', component: 'VideoMetrics' })
+  nodes.find(node => node.id === 'root')!.children!.push('metrics')
+  render(<AgentSurfaces processor={processor} />)
+  await act(async () => { expect(applyMessages(processor, [surface])).toEqual([]) })
+  const table = within(await screen.findByRole('table'))
+  expect(table.getByText('0.00')).toBeVisible()
+  expect(table.getByText('-2.50')).toBeVisible()
+  expect(table.queryByText(/자이로/)).toBeNull()
+  await act(async () => { fireEvent.click(table.getByRole('button', { name: /2위/ })) })
+  expect((await screen.findAllByTestId('video-result'))[1]).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText(/전체 0:40.0/)).toBeInTheDocument()
+})
+
+it('only highlights the paired peak frame and clears it on seek', async () => {
+  const processor = createA2uiProcessor({ loadMedia: async key => ({
+    ...await fakeMedia(key), visualEvidence: {
+      referenceTitle: '정상 기록', width: 636, height: 600, fps: 1, firstFrame: 4,
+      peakFrame: 6, counts: [0, 1, 2, 1, 0, 0], cells: [40, 41],
+    },
+  }) })
+  render(<AgentSurfaces processor={processor} />)
+  await act(async () => { expect(applyMessages(processor, [resultSurface(RESULTS)])).toEqual([]) })
+  const player = await screen.findByTestId<HTMLVideoElement>('video-player')
+  vi.spyOn(player, 'pause').mockImplementation(() => undefined)
+  fireEvent.click(screen.getByRole('button', { name: /차이 영역 보기/ }))
+  expect(player.currentTime).toBe(6.5)
+  fireEvent.seeked(player)
+  expect(screen.getByRole('img', { name: /밝기 차이가 큰 영역/ })).toBeVisible()
+  player.currentTime = 7
+  fireEvent.seeked(player)
+  expect(screen.queryByRole('img', { name: /밝기 차이가 큰 영역/ })).toBeNull()
+})
+
+it('allows contextual playback without inventing reference data', async () => {
+  await renderSurface(RESULTS)
+  const player = await screen.findByTestId<HTMLVideoElement>('video-player')
+  vi.spyOn(player, 'play').mockResolvedValue(undefined)
+  expect(screen.queryByText(/차이 영역 보기/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: /전후 3초/ }))
+  expect(player.currentTime).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: /0.5배속/ }))
+  expect(player.currentTime).toBe(4)
+  expect(player.playbackRate).toBe(0.5)
+})

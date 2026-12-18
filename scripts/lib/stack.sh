@@ -58,10 +58,28 @@ _stack_python() {
 
 stack_start() {
   echo "[stack] 프로파일: $STACK_PROFILE"
+  # 이미 떠 있는 다른 스택에 붙어 엉뚱한 코드를 검증하지 않도록, 포트가 하나라도 사용 중이면 시작하지 않는다.
+  local port busy=()
+  for port in "$SENTRYSEARCH_PORT" "$A2UI_PORT" "$HARNESS_PORT" "$FRONTEND_PORT"; do
+    if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then busy+=("$port"); fi
+  done
+  if [[ ${#busy[@]} -gt 0 ]]; then
+    echo "[stack] 포트 사용 중: ${busy[*]}. 실행 중인 스택을 먼저 종료한다." >&2
+    return 1
+  fi
   (cd "$POC_ROOT/harness" && dotnet build src/Harness.Api/Harness.Api.csproj --nologo --verbosity quiet) || return 1
   _stack_python sentrysearch-service sentrysearch_service "$SENTRYSEARCH_PORT" || return 1
   _stack_python a2ui-service a2ui_service "$A2UI_PORT" || return 1
 
+  # Harness 썸네일용 ffmpeg (ADR-011): 수집·인덱싱과 같은 패키지 엔진(imageio-ffmpeg)의 실행 파일을 쓴다.
+  # 그 엔진은 미디어 엔진 환경(sentrysearch-service venv, ADR-009)에만 설치되어 있으므로 그 경로를 조회한다.
+  # 시스템 ffmpeg로 대체하지 않는다. Harness는 기동 시 절대 경로·존재 여부를 다시 검사한다.
+  if [[ -z "${Media__FfmpegPath:-}" ]]; then
+    Media__FfmpegPath=$("$POC_ROOT/services/sentrysearch-service/.venv/bin/python" -I -c \
+      'from imageio_ffmpeg import get_ffmpeg_exe; print(get_ffmpeg_exe())') \
+      || { echo "[stack] 패키지 ffmpeg 경로를 찾지 못했다. scripts/setup.sh를 먼저 실행한다." >&2; return 1; }
+    export Media__FfmpegPath
+  fi
   local api="$POC_ROOT/harness/src/Harness.Api"
   ASPNETCORE_URLS="http://127.0.0.1:$HARNESS_PORT" ASPNETCORE_ENVIRONMENT=Production \
     _stack_spawn harness "$api" dotnet "$api/bin/Debug/net10.0/Harness.Api.dll"

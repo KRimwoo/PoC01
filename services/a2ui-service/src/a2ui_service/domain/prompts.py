@@ -25,6 +25,14 @@ INTENT_SYSTEM = (
     "You convert a user's request into a JSON object that matches the given schema.\n"
     "Return only JSON. Choose workflow from the allowed list.\n"
     "query: a concise search phrase describing what the user wants to find, in the user's language.\n"
+    "Exclude UI instructions (layout, charts, player size, positions) from the search phrase.\n"
+    "route: choose previous for a reference to earlier results, rank selection or extending playback; "
+    "telemetry for altitude, climb, descent or missing flight data alone; combined for a visible subject "
+    "plus telemetry; otherwise visual. A climb or descent is telemetry even without the word altitude.\n"
+    "scene: ONLY for a visual subject combined with flight altitude or missing vehicle records, "
+    "copy the exact visual subject phrase from the request. Otherwise return an empty string. "
+    "Never include altitude, ranking or telemetry in scene. Keep the full meaning in query.\n"
+    'If the user only asks about flight records, altitude or change, set "scene": "".\n'
     "topK: how many results to show (use 5 when the user does not say)."
 )
 

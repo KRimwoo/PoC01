@@ -166,7 +166,13 @@ Python 환경:
 4. `scripts/ingest-media.sh local-ai` → `scripts/index-media.sh local-ai` (공개 라이브러리 기준 수십 분, `docs/references/sentrysearch-usage-2026-12-14.md` §4)
 5. `scripts/run-profile.sh local-ai` 또는 `scripts/e2e.sh local-ai`
 
-결과 화면 생성 방식은 프로파일의 `VideoWorkflow__ComposeStrategy`로 정한다(`baseline` | `fallback_only`, 필수). local-ai는 `fallback_only`다: M1 + qwen3:4b에서 LLM 결과 화면 생성이 1회 476 s 걸리고 검증에 실패했다(ADR-010 §5.1). `baseline`을 쓰는 프로파일은 Harness `Services__A2uiTimeout`을 LLM `requestMs × MaxComposeAttempts`보다 길게 둔다.
+결과 화면 생성 방식은 프로파일의 `VideoWorkflow__ComposeStrategy`로 정한다(`adaptive` | `dynamic` | `baseline` | `fallback_only`, 필수). local-ai 예제는 `adaptive`로 검색 목적과 결과에 맞춰 화면을 정한다(ADR-012). `dynamic`에서는 모델은 배치만 고르고 서버가 화면을 조립한다(ADR-011). 기존 `config/profiles/local-ai.env`를 유지하는 경우 이 값을 직접 바꾼다. 전체 Express 생성 측정은 ADR-010 §5.1, dynamic 배치 정확도는 `docs/benchmark-reports/2026-12-16-uc01-dynamic-layout.md`에 있다. `baseline`을 쓰는 프로파일은 Harness `Services__A2uiTimeout`을 LLM `requestMs × MaxComposeAttempts`보다 길게 둔다.
+
+미디어 관련 Harness 설정(ADR-011)
+- `Media__FfmpegPath`(필수): 썸네일용 패키지 ffmpeg 절대 경로. `scripts/lib/stack.sh`가 미디어 엔진 환경에서 자동으로 채운다. 시스템 ffmpeg로 대체하지 않는다.
+- `Media__TitlesFile`(선택): 영상 표시 제목 JSON `{sourceRef: 제목}`. 공개 라이브러리는 `datasets/public/titles.json`, 사내 환경은 자체 파일을 지정하거나 생략한다(생략 시 "영상 NN").
+
+E2E 데이터 분리: `scripts/e2e.sh <profile>`은 `~/.sentrysearchpoc/e2e/<profile>`에만 DB·로그를 쓴다. 운용 DB(`~/.sentrysearchpoc/run/<profile>/harness.db`)는 건드리지 않는다. 다른 스택이 포트를 쓰고 있으면 시작하지 않는다.
 
 ## 8. macOS 개발 환경 준비 (단계 1, 승인 후 실행)
 필요 도구: .NET 10 SDK, Node 22 LTS, pnpm, uv(Python 3.12 관리), Ollama(local-ai 프로파일, 선택). ffmpeg는 설치하지 않는다: sentrysearch-service의 Python 패키지(PyAV, imageio-ffmpeg)에 포함되어 있다(ADR-009).
@@ -195,3 +201,25 @@ Linux의 기존 서비스 배치와 GPU 할당 방식을 확인한 뒤 결정한
 
 ## 12. Git 등록 금지
 실제·공개 영상 파일, 내부 로그, `.env.local`, `*.local.yaml`, 모델 가중치, ChromaDB 인덱스, SQLite DB, 벤치마크 원시 결과, Linux 조사 원본.
+
+### AirLock+ 비행 기록 연결 (선택)
+
+[AirLock+](https://huggingface.co/datasets/zhiyundeng/AirLock-WACV2026) · Zhiyun Deng, Austin Case, Luis Sentis · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) · 재생본 변환 및 측정값 발췌.
+
+1. 별도 라이브러리의 `airlock/` 아래에 공개 1080p 파일 DJI_1005, 1006, 1007을 원래 파일명으로 둔다. 미디어 설정의 경로를 맞추고 수집과 인덱싱을 실행한다. 동기화 CSV는 영상 폴더 밖에 둔다.
+2. `python3 scripts/prepare_airlock.py <동기화-CSV-폴더> <media-manifest.json> <flights.json>`으로 비행 기록을 준비한다.
+3. 프로파일에 `Media__FlightIndexFile`을 flights.json 절대 경로로 설정하고 Harness를 시작한다. 설정이 없으면 영상 검색만 제공한다. 브라우저에서 별도 첨부가 필요 없다.
+
+실험용 CPU 샘플 인덱스는 정식 MLX 인덱스와 경로를 분리한다. 정식 MLX 실행 시 혼합 인덱스를 재사용하지 않는다.
+
+## 13. 배포 묶음 (ADR-021)
+
+Linux GPU 장비(또는 macOS)에서 개발 도구 없이 실행하는 형태다.
+
+- 만들기(개발 장비): `scripts/package.sh linux-x86_64` → `dist/sentrysearch-poc-linux-x86_64-<version>.tar.gz`. macOS 검증용은 `darwin-arm64`.
+- 실행(대상 장비): 압축을 풀고 `./poc start`를 실행한다.
+  - 설정이 없으면 설정 화면이 열린다(터미널에 일회용 토큰이 붙은 주소가 나온다).
+  - 입력하는 값은 영상 폴더, 데이터 폴더, 임베딩 모델 폴더, LLM(서버 주소+모델 또는 모델 폴더+`vllm` 실행 파일)이다.
+- 묶음의 `README.md`에 요구 사항·명령·데이터 폴더 구조·문제 해결을 정리했다.
+- 사용자 설정은 `poc.toml` 하나다(모든 키 필수). 실행기가 이 값으로 `config/embedding`·`config/llm`과 같은 스키마의 설정을 `<데이터 폴더>/generated/`에 만든다.
+- 개발 스크립트(`scripts/run-profile.sh`)와 프로파일 env는 그대로 개발용으로 쓴다.

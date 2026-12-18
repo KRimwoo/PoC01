@@ -1,0 +1,44 @@
+# SentrySearch PoC 실행 설정 (ADR-021). ./poc setup 화면에서 편집하거나 이 파일을 직접 고친다.
+# 모든 키가 필요하다. 빈 문자열("")인 경로는 반드시 채운다.
+
+[server]
+host = "127.0.0.1"  # 브라우저 접속 주소. 다른 PC에서 접속하려면 "0.0.0.0"
+port = 8080
+search_service_port = 18081  # 내부 서비스 포트 (127.0.0.1에서만 열림)
+ui_service_port = 18082
+
+[paths]
+video_root = ""  # 원본 영상 폴더 (읽기만 한다)
+data_dir = ""  # 재생본·검색 인덱스·DB·로그를 쓸 폴더 (영상 폴더 밖)
+
+[embedding]
+model_dir = ""  # Qwen3-VL-Embedding 모델 폴더 (config.json이 있는 곳)
+device = "@EMBEDDING_DEVICE@"  # cuda | cpu | any. 기대한 장치가 아니면 시작하지 않는다
+cuda_visible_devices = "@CUDA_VISIBLE_DEVICES@"  # 비우면 설정하지 않는다
+quantize = "auto"  # auto | true | false (true는 CUDA 전용)
+dimensions = 768  # 아래 구간 설정과 함께 바꾸면 재인덱싱이 필요하다
+chunk_duration_sec = 30
+overlap_sec = 5
+target_height = 480
+target_fps = 5
+skip_still = true
+
+[llm]
+mode = "external"  # external: 실행 중인 OpenAI 호환 서버(vLLM 등) | managed: 이 프로그램이 vLLM을 실행
+base_url = "http://127.0.0.1:8000/v1"
+model = ""  # 서버에 등록된 모델 이름 (managed면 이 이름으로 등록)
+api_key_env = ""  # API 키를 담은 환경변수 이름. 없으면 ""
+structured_output = "json_schema"  # json_schema | vllm_structured_outputs | none
+disable_thinking = true  # Qwen3 사고 출력 끄기 (chat_template_kwargs.enable_thinking=false)
+model_dir = ""  # managed 전용: LLM 모델 폴더
+vllm_executable = ""  # managed 전용: 기존에 설치된 vllm 실행 파일 절대 경로
+vllm_args = ["--max-model-len", "16384", "--gpu-memory-utilization", "0.5", "--generation-config", "vllm"]
+startup_timeout_sec = 900  # managed 전용: 모델 로딩 대기
+temperature = 0.2
+top_p = 0.95
+max_tokens = 4096
+seed = 42
+request_timeout_sec = 180
+
+[ui]
+compose_strategy = "adaptive"  # adaptive | dynamic | baseline | fallback_only (ADR-010, ADR-011, ADR-012)

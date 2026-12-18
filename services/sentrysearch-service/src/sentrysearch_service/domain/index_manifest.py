@@ -32,6 +32,7 @@ class IndexIdentity(_Strict):
     dimensions: int
     quantize: str
     chunking: ChunkingConfig
+    chunking_by_source: dict[str, ChunkingConfig] = Field(default_factory=dict)
     sentrysearch_commit: str
 
 
@@ -67,6 +68,7 @@ def expected_identity(
         dimensions=config.dimensions,
         quantize=config.quantize,
         chunking=config.chunking,
+        chunking_by_source=config.chunking_by_source,
         sentrysearch_commit=commit,
     )
 

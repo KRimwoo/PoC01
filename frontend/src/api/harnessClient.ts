@@ -7,7 +7,7 @@ const GenerationAcceptedSchema = z.object({ generationId: z.string().min(1), eve
 const ActionAcceptedSchema = z
   .object({ generationId: z.string().min(1).nullable(), eventsUrl: z.string().startsWith('/api/').nullable() })
   .strict()
-const ProblemSchema = z.object({ code: z.string().optional(), detail: z.string().optional() }).passthrough()
+const ProblemSchema = z.object({ code: z.string().optional(), detail: z.string().optional(), previousOutput: z.record(z.unknown()).optional() }).passthrough()
 
 export type JsonObject = Record<string, unknown>
 
@@ -45,12 +45,23 @@ async function postJson<T>(url: string, body: unknown, schema: z.ZodType<T>): Pr
 }
 
 const HarnessInfoSchema = z
-  .object({ profile: z.enum(['mock', 'local-ai', 'gpu']), egressPolicy: z.enum(['local-only', 'allowlist', 'public']) })
+  .object({
+    profile: z.enum(['mock', 'local-ai', 'gpu']),
+    egressPolicy: z.enum(['local-only', 'allowlist', 'public']),
+    composeStrategy: z.enum(['baseline', 'fallback_only', 'dynamic', 'adaptive']),
+    a2uiService: z.object({
+      llm: z.object({ provider: z.string().nullish(), model: z.string().nullish() }).nullish(),
+    }).nullish(),
+    sentrysearchService: z.object({
+      model: z.string().nullish(),
+      indexManifest: z.object({ chunksByVideo: z.record(z.number().int().nonnegative()).optional() }).nullish(),
+    }).optional(),
+  })
   .passthrough()
 
 export type HarnessInfo = z.infer<typeof HarnessInfoSchema>
 
-/** 실행환경 정보 (GET /api/info). 화면에는 프로파일만 쓴다. */
+/** 실행환경 정보 (GET /api/info). 단계별 모델과 화면 구성 방식도 포함한다. */
 export async function getHarnessInfo(): Promise<HarnessInfo> {
   const response = await fetch('/api/info')
   const parsed = HarnessInfoSchema.safeParse(await response.json().catch(() => undefined))
@@ -69,8 +80,9 @@ export async function startGeneration(
   text: string,
   rendererCapabilities: JsonObject,
   scenarios?: GenerationScenarios,
+  videoIds?: string[],
 ): Promise<string> {
-  const body = { sessionId, text, rendererCapabilities, ...(scenarios ? { scenarios } : {}) }
+  const body = { sessionId, text, rendererCapabilities, videoIds, ...(scenarios ? { scenarios } : {}) }
   return (await postJson('/api/generations', body, GenerationAcceptedSchema)).generationId
 }
 
@@ -90,8 +102,8 @@ export type RendererActionInput = {
 }
 
 /** A2UI action을 Harness로 전달한다. 새 Generation이 시작되면 그 id를 돌려준다. */
-export async function submitAction(sessionId: string, action: RendererActionInput): Promise<string | null> {
-  const body = { sessionId, surfaceId: action.surfaceId, action }
+export async function submitAction(sessionId: string, action: RendererActionInput, videoIds?: string[]): Promise<string | null> {
+  const body = { sessionId, surfaceId: action.surfaceId, action, videoIds }
   return (await postJson('/api/actions', body, ActionAcceptedSchema)).generationId
 }
 
@@ -100,6 +112,14 @@ const MATCH_REF = /^mr_[0-9a-f]{32}$/
 const MediaSourcesSchema = z
   .object({
     durationSec: z.number().positive(),
+    visualEvidence: z.object({
+      referenceTitle: z.string(), width: z.number().positive(), height: z.number().positive(),
+      fps: z.number().positive(), firstFrame: z.number().int().nonnegative(), peakFrame: z.number().int().nonnegative(),
+      counts: z.array(z.number().int().min(0).max(1520)).min(1),
+      cells: z.array(z.number().int().min(0).max(1519)),
+    }).nullish(),
+    gyro: z.object({ startSec: z.number(), endSec: z.number(), rotation: z.number(), jitter: z.number() }).nullish(),
+    flight: z.array(z.object({ second: z.number(), altitude: z.number(), vehicleAvailable: z.boolean() })).min(2).nullish(),
     sources: z.array(z.object({ url: z.string(), type: z.string().startsWith('video/') }).strict()).min(1),
   })
   .strict()
@@ -131,17 +151,34 @@ export async function getMediaSources(matchRef: string): Promise<MediaSources> {
 
 const MessagesSchema = z.array(z.record(z.unknown()))
 
+const ContractReport = z.object({
+  dynamic: z.boolean().optional(),
+  strategy: z.string().optional(),
+  view: z.enum(['detail', 'grid', 'scores', 'empty']).optional(),
+  rejected: z.array(z.enum(['chart', 'surface', 'results', 'playback', 'empty', 'references', 'refine'])),
+}).strict()
+
+export type TaskContractReport = z.infer<typeof ContractReport>
+
 export const GenerationEventSchemas = {
   'generation.started': z.object({ generationId: z.string(), state: z.literal('accepted') }).strict(),
   'generation.state': z
-    .object({ generationId: z.string(), state: z.enum(['planning', 'searching', 'composing']), detail: z.string().optional() })
+    .object({ generationId: z.string(), elapsedMs: z.number().nonnegative().optional(), state: z.enum(['planning', 'searching', 'composing']), detail: z.string().optional(), previousOutput: z.record(z.unknown()).optional() })
     .strict(),
   'a2ui.messages': z.object({ generationId: z.string(), surfaceId: z.string(), messages: MessagesSchema }).strict(),
   'generation.completed': z
-    .object({ generationId: z.string(), summary: z.object({ resultCount: z.number().int(), fallbackUsed: z.boolean() }).strict() })
+    .object({
+      generationId: z.string(),
+      elapsedMs: z.number().nonnegative().optional(),
+      summary: z.object({
+        resultCount: z.number().int(),
+        fallbackUsed: z.boolean(),
+        taskContract: ContractReport.optional(),
+      }).strict(),
+    })
     .strict(),
-  'generation.failed': z.object({ generationId: z.string(), code: z.string(), message: z.string() }).strict(),
-  'generation.cancelled': z.object({ generationId: z.string() }).strict(),
+  'generation.failed': z.object({ generationId: z.string(), elapsedMs: z.number().nonnegative().optional(), code: z.string(), message: z.string() }).strict(),
+  'generation.cancelled': z.object({ generationId: z.string(), elapsedMs: z.number().nonnegative().optional() }).strict(),
 } as const
 
 export type GenerationEventType = keyof typeof GenerationEventSchemas
@@ -207,4 +244,26 @@ export function subscribeGeneration(generationId: string, handlers: GenerationSt
     source.addEventListener(type, listener)
   }
   return () => source.close()
+}
+
+export function thumbnailUrl(matchRef: string) {
+  return MATCH_REF.test(matchRef) ? `/api/media/${matchRef}/thumbnail` : undefined
+}
+
+const LibraryVideo = z.object({
+  hasGyroData: z.boolean().optional(),
+  flightSourceFormat: z.string().nullish(),
+  hasFlightData: z.boolean().optional(),
+  hasMotionData: z.boolean().optional(),
+  id: z.string().regex(/^[0-9a-f]{16}$/),
+  title: z.string().min(1),
+  durationSec: z.number().positive(),
+}).strict()
+
+export async function getLibrary(signal: AbortSignal) {
+  const response = await fetch('/api/library', { signal })
+  if (!response.ok) throw new HarnessError('영상 목록을 가져오지 못했습니다.', response.status)
+  return z.array(LibraryVideo).parse(await response.json()).map((item) => ({
+    ...item, preview: `/api/library/${item.id}/preview`,
+  }))
 }

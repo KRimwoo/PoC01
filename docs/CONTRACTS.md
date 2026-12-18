@@ -21,10 +21,13 @@
 | GET | `/api/generations/{id}/events` | SSE 스트림 (`Last-Event-ID` 지원) |
 | POST | `/api/generations/{id}/cancel` | 취소 → 202, 이미 종료됨 → 409 `ALREADY_FINISHED` |
 | POST | `/api/actions` | `{sessionId, surfaceId, action: {name, surfaceId, sourceComponentId?, timestamp?, context?}, dataModel?}` → 202 `{generationId, eventsUrl}` (새 Generation이 없으면 둘 다 null) |
+| GET | `/api/library` | 수집 목록 `[{id, title, durationSec}]`. id는 sourceRef SHA-256의 앞 16자리(순서와 무관, 경로 비노출). 제목은 `Media:TitlesFile`의 값, 없으면 "영상 NN" |
+| GET | `/api/library/{id}/preview` | 전체 길이의 25% 지점 JPEG. 잘못된 순번이나 추출 실패는 404 |
+| GET | `/api/media/{matchRef}/thumbnail` | 검색 구간 중간 지점 JPEG. 잘못된 참조, 만료, 추출 실패는 404 |
 | GET | `/api/media/{matchRef}/sources` | 재생 후보 `{durationSec, sources: [{url, type}]}` (ADR-009). `url`은 `/api/media/{matchRef}/{index}`, `type`은 codecs 포함 MIME. 미발급·만료·형식 오류 참조는 404 |
 | GET | `/api/media/{matchRef}/{index}` | 후보 영상 바이트, HTTP Range 지원(206). 범위 밖 index는 404 |
 | GET | `/api/debug/generations/{id}` | Debug Inspector용: 상태·intent·진단·이벤트. `Harness:EnableDebugEndpoints=true`일 때만, 아니면 404 |
-| GET | `/api/info` | 프로파일, 기동 시 확인한 두 서비스의 `/v1/info` |
+| GET | `/api/info` | 프로파일, `composeStrategy`(결과 화면 생성 방식), 기동 시 확인한 두 서비스의 `/v1/info` |
 | GET | `/health/live`, `/health/ready` | ready는 기동 가드(ServiceGuard) 통과 후 200 |
 
 - `rendererCapabilities`: A2UI v1.0 형식 `{"1.0": {supportedCatalogIds: [...]}}`. 키는 `"1.0"`이다(`"v1.0"` 아님). Harness는 형식만 보고, catalog 협상은 a2ui-service의 SDK가 한다.
@@ -38,11 +41,11 @@
 | event | data | 비고 |
 |---|---|---|
 | `generation.started` | `{generationId, state}` | |
-| `generation.state` | `{generationId, state, detail?}` | `planning/searching/composing` |
+| `generation.state` | `{generationId, elapsedMs, state, detail?}` | `planning/searching/composing` |
 | `a2ui.messages` | `{generationId, surfaceId, messages: A2UI v1.0 Agent→Renderer 메시지 배열}` | 검증 완료된 메시지만 |
-| `generation.completed` | `{generationId, summary: {resultCount, fallbackUsed}}` | 종료 이벤트 |
-| `generation.failed` | `{generationId, code, message}` | 종료 이벤트 |
-| `generation.cancelled` | `{generationId}` | 종료 이벤트 |
+| `generation.completed` | `{generationId, elapsedMs, summary: {resultCount, fallbackUsed, taskContract?}}` | 종료 이벤트 |
+| `generation.failed` | `{generationId, elapsedMs, code, message}` | 종료 이벤트 |
+| `generation.cancelled` | `{generationId, elapsedMs}` | 종료 이벤트 |
 | (주석 행) | — | 15초 간격 `: heartbeat` SSE 주석. 이벤트가 아니므로 seq를 쓰지 않는다 |
 
 규칙: 종료 이벤트 이후 해당 Generation 이벤트 없음. 재연결 시 Harness는 `seq > lastSeq` 이벤트를 저장소에서 재전송.
@@ -52,7 +55,11 @@ Surface 규칙
 - 결과 Surface `result-{generationId}`: 검증을 통과한 메시지만 보낸다.
 - Renderer는 현재 Generation의 Surface만 표시한다.
 
-실패 코드 (`generation.failed.code`): `INTENT_FAILED`, `INTENT_REJECTED`(허용 목록 밖 workflow, 범위 밖 query/topK), `SEARCH_FAILED`, `SEARCH_RESPONSE_INVALID`(계약 위반, 안전하지 않은 sourceRef, startSec > endSec 등), `COMPOSE_FAILED`, `UI_REFERENCE_INVALID`, `MEDIA_NOT_PREPARED`(검색된 영상이 수집 manifest에 없음, ADR-009), `INTERNAL_ERROR`.
+`elapsedMs`는 서버 작업 시작부터 이벤트 생성까지의 누적 밀리초다. 단계별 시간은 다음 단계 또는 종료 시점과의 차이로 계산한다. 이전 저장 이벤트에는 값이 없을 수 있다. 화면 구성 시간에 브라우저 렌더링이나 썸네일 요청은 포함되지 않는다.
+
+UC01에서 `VideoWorkflow__EnableTaskContract=true`(필수 설정, `appsettings.json`의 값은 true)이면 완료 이벤트의 `summary.taskContract`는 최종 화면이 검증을 통과했음을 뜻한다. `rejected` 배열에는 최초 화면의 거부 사유(`surface`, `results`, `playback`, `references`, `refine`, `empty`, `chart`)가 담긴다. 안내 문구의 내용은 검사하지 않는다(ADR-011 §2). 처음부터 템플릿을 쓰거나 SDK가 먼저 대체했으면 이 배열은 비어 있을 수 있다. 기본 화면도 검증에 실패하면 결과를 전송하지 않고 `UI_CONTRACT_INVALID` 또는 `UI_REFERENCE_INVALID`로 종료한다. 플래그를 꺼도 미발급 참조 검사는 유지한다.
+
+실패 코드 (`generation.failed.code`): `INTENT_FAILED`, `INTENT_REJECTED`(허용 목록 밖 workflow, 범위 밖 query/topK), `SEARCH_FAILED`, `SEARCH_RESPONSE_INVALID`(계약 위반, 안전하지 않은 sourceRef, startSec > endSec 등), `COMPOSE_FAILED`, `UI_REFERENCE_INVALID`, `UI_CONTRACT_INVALID`(기본 화면까지 UC01 화면 계약 위반, ADR-011), `MEDIA_NOT_PREPARED`(검색된 영상이 수집 manifest에 없음, ADR-009), `INTERNAL_ERROR`.
 
 ## 2. Harness ↔ a2ui-service (`contracts/a2ui-service.openapi.json`)
 서비스는 무상태. 필요한 문맥은 요청에 모두 포함.
@@ -61,7 +68,7 @@ Surface 규칙
 |---|---|---|---|
 | POST | `/v1/intent` | `{text, allowedWorkflows[], locale}` | `{intent: {workflow, query, sort?, filters?, topK}, diagnostics}` |
 | POST | `/v1/surfaces/progress` | `{surfaceId, stage, message, rendererCapabilities, priorMessages[]}` | `{messages[]}`. priorMessages가 비어 있으면 `createSurface`, 있으면 `updateDataModel` |
-| POST | `/v1/surfaces/compose` | `{surfaceId, task: "video.search.v1", query, results[], priorMessages[], rendererCapabilities, options: {format: "express", maxAttempts: 1..5, strategy: "baseline"\|"fallback_only"}}` | `{messages[], fallbackUsed, diagnostics}` |
+| POST | `/v1/surfaces/compose` | `{surfaceId, task: "video.search.v1", query, results[], priorMessages[], rendererCapabilities, options: {format: "express", maxAttempts: 1..5, strategy: "baseline"\|"fallback_only"\|"dynamic"\|"adaptive", requestText?}}` | `{messages[], fallbackUsed, diagnostics}` |
 | POST | `/v1/validate` | `{messages[], priorMessages[], rendererCapabilities}` | `{valid, errors[]}` |
 | GET | `/v1/catalogs` | — | `{catalogs: [{catalogId, protocolVersion}]}` |
 | GET | `/health/live`, `/health/ready` | — | — |
@@ -70,6 +77,9 @@ Surface 규칙
 `diagnostics`: `{attempts, inputTokens, outputTokens, llmLatencyMs[], validationErrors[], repairActions[], strategy, fallbackReason}` — 벤치마크 지표의 원천. 측정 불가 값은 null(추정 금지). 한 번이라도 토큰 수를 모르면 합계도 null.
 
 compose 처리 (ADR-008)
+- `adaptive`는 요청과 후보 요약으로 검토 목적을 고르고 다중 검토와 점수 비교 필요성을 따로 적용한다(ADR-012, ADR-014). 검토용 VideoGrid는 후보가 2건 이상일 때만 사용하며 자체 확대 플레이어를 포함한다.
+- SSE 진행 이벤트의 선택 필드 `previousOutput`은 searching에서 분석 결과, composing에서 공개 가능한 검색 결과를 담는다. 프론트는 화면 메시지와 완료 요약도 단계별로 표시한다.
+- `dynamic`은 원문 `options.requestText`(생략하면 query)를 모델에 전달한다. 모델은 player, list, chart를 배치한 행 배열만 생성한다. 서비스가 검색 결과·선택·재검색을 연결하고 SDK로 컴파일한다. 결과가 없으면 기본 화면을 쓴다. 검증을 켠 경우 `summary.taskContract.dynamic`이 true일 때만 동적 배치가 최종 채택된 것이다.
 - `baseline`: LLM이 Express를 생성 → SDK 컴파일·검증 → 실패하면 `maxAttempts`까지 단순 재시도(오류 피드백 없음).
 - 끝까지 실패하거나 LLM 오류가 나면 고정 Express 템플릿을 같은 SDK로 컴파일한 Fallback UI를 돌려준다. 이때 `fallbackUsed=true`, `fallbackReason`에 원인이 들어간다.
 - `fallback_only`: LLM을 호출하지 않고 Fallback UI만 만든다. Harness는 생성 UI에 이번 Generation에서 발급하지 않은 matchRef가 있을 때 이 전략으로 다시 요청한다(UC01-R4).
@@ -102,6 +112,7 @@ compose 처리 (ADR-008)
 - 표준 catalog: A2UI `catalog_definition.json`(v1.0) 준수. 위치 `catalogs/video/v1/catalog.json`, Basic Catalog와 혼합 사용.
 - catalogId: `https://catalogs.sentrysearchpoc.invalid/video/v1/catalog.json` (`.invalid`: 네트워크로 조회하지 않는 식별자).
 - `VideoResultList {items, selection}`: `items`는 `results[]` 배열, `selection`은 `{matchRef, startSec, endSec}`. 항목 선택은 action 없이 `selection` 양방향 바인딩으로 처리한다.
+- `VideoScoreChart {items, selection}`은 모든 후보에 숫자 점수가 있을 때 목록 또는 그리드와 같은 결과 및 선택 경로에 연결한다. 그리드가 있으면 대표 view는 grid다. 막대를 누르면 해당 구간이 선택된다.
 - `VideoPlayer {source}`: `source`는 `{matchRef, startSec, endSec}`. `startSec`부터 재생하고 `endSec`에서 멈춘다. 미디어 URL은 Renderer의 API 계층이 matchRef로 만든다.
 - `currentTime` 양방향 바인딩은 [후보]다.
 - 의미 메타데이터 [가설]: `catalogs/video/v1/catalog.semantic.json` 별도 파일. 표준 catalog를 변경하지 않음. 형식은 RESEARCH §7.1 결과로 확정.
@@ -133,3 +144,48 @@ compose 처리 (ADR-008)
 - 모든 파생본의 시간축은 0초 시작이다. 검색 결과 구간은 원본·후보 모두에 같은 값으로 적용한다.
 - Harness 검증: 알 수 없는 필드·필수 필드 누락, 안전하지 않은 경로, 루트 밖(링크 포함)·없는 파일, 중복 `sourceRef`, 길이 ≤ 0, 후보 없음 → 기동 실패.
 
+
+### 비행 기록 선택 필드 (ADR-013)
+
+- GET `/api/library`의 항목에 `hasFlightData`를 포함한다. GET `/api/media/{matchRef}/sources`의 `flight`는 null 또는 선택 구간의 second, altitude(m), vehicleAvailable 표본 배열이다.
+- 화면 구성 요청 및 결과 모델에는 영상 유사도 `score` 또는 기록 기반 `evidence` 중 하나만 둔다. 실제 측정값을 유사도 차트로 보내지 않는다.
+
+### 복합 검색 실험 (ADR-015)
+
+- A2UI intent의 선택 필드 `scene`은 원문에서 추출한 장면 표현이다. 일반 질문에서는 비거나 생략될 수 있다.
+- SentrySearch `POST /v1/search/text`의 `scoreAllChunks` 기본값은 false다. true일 때 실제 인덱스의 전체 1~2,000구간 점수를 반환한다. 이 요청에서는 topK가 중간 결과를 제한하지 않는다. minScore와 동시 사용은 거부하며 명세의 구간 수와 결과가 다르면 실패한다.
+- SSE 검색 시작 시 previousOutput.source가 combined이면 scene과 원문 query를 함께 확인한다. 화면 구성 시작 시 previousOutput.combined는 scene, condition, scanned, candidates, linked, cutoff, explanation을 제공한다. 개별 후보에는 영상 유사도와 실측값을 evidence로 담는다. 비행 기록으로 계산한 정렬값은 유사도로 노출하지 않는다.
+
+## 후속 질문과 경로 제안
+
+의도 응답의 선택 필드 `route`는 visual, telemetry, combined, previous 중 하나다. 검색 시작 이벤트의 previousOutput.suggestedRoute는 모델 제안이고 source는 적용 경로다. previous이면 previousAction으로 작업을 구분한다. 화면 구성 시작 이벤트의 previousOutput.previousCount는 비교 전 후보 수다. [세션 범위](adr/ADR-016-previous-results.md) 참조.
+
+## 선택적 세부 검색
+
+두 번째 서비스도 기존 POST /v1/search/text 계약과 scoreAllChunks를 사용한다. 검색 완료 시 previousOutput.combined.detail은 미사용이면 null이고 사용 시 scanned(전체 세부 구간 수), cutoff(세부 선별 점수), retained(세부 후보와 겹친 1차 후보 수)를 담는다. 이전 이벤트는 이 필드가 없을 수 있다.
+
+## 영상 추정
+
+GET /api/library의 hasMotionData는 움직임 분석 자료가 있는 영상에만 true다. 검색 단계의 source와 결과의 backend는 motion이다. 검색 결과 motion은 videos, analyzed, unknown, windowSec, usedTelemetry(false)를 담는다. 결과별 evidence는 방향과 화면 축척 변화를 담으며 거리나 고도 단위를 사용하지 않는다.
+
+영상 추정 결과의 첫 구간은 GET /api/media/{matchRef}/thumbnail?frame=start, middle, end로 차례로 읽는다. 생략 시 중간 시각, end는 종료 0.15초 전을 사용한다. 정의되지 않은 frame 값은 400으로 거부한다.
+
+### 드문 장면과 비행 기록 원본 형식
+
+- POST /v1/search/text 요청의 highlights는 기본 false다. true이면 query는 표시용이고 전체 실영상 인덱스 2~2,000구간에서 드문 후보를 선별한다. scoreAllChunks=true, minScore, dedupeThreshold와 함께 쓰면 400이다. score는 가까운 최대 10개 구간과의 평균 코사인 거리다. Harness는 SSE 검색 결과에 highlights=true와 개별 evidence를 전달하고 유사도 차트용 score는 제거한다.
+- GET /api/library의 flightSourceFormat은 비행 기록 원본 형식이다. AirLock+는 CSV, 원본 정보가 없으면 null이다. 검색용 FlightIndexFile은 JSON이다.
+
+### 품질 비교 (ADR-020)
+
+GET /api/library의 hasGyroData는 영상별 자이로 기록 유무다. GET /api/media/{matchRef}/sources의 gyro는 원본과 시작·종료 시각이 모두 일치하는 경우에만 startSec, endSec, rotation, jitter를 담는다. 회전 속도와 변동 RMS는 °/s 단위다. 품질 검색도 일반 영상 검색과 같이 개별 영상의 matchRef와 score를 사용한다.
+
+
+### 검색 대상 선택과 목록 재생
+
+- `GET /api/library/{id}/play`는 목록의 공개 ID로 첫 재생 후보를 반환한다. HTTP Range 요청을 지원한다.
+- `POST /api/generations`와 `POST /api/actions`의 선택 필드 `videoIds`는 목록 ID 배열이다. 생략 시 전체를 대상으로 한다. 빈 배열, 중복 ID, 미등록 ID는 검색 전에 400으로 거부한다.
+- Harness가 ID를 내부 참조로 변환한다. 검색 서비스의 `sources`는 벡터 검색과 희소 장면 순위 계산 전에 적용되며, 비행 기록과 움직임은 Harness에서 같은 범위로 제한한다.
+
+### VideoMetrics
+
+`adaptive`의 결과에는 구간 내 최고 고도 `peakAltitudeM`, 고도 순변화 `deltaAltitudeM`, 기체 회전 `rotationDps`, 자이로 변동 `jitterDps`가 선택적으로 포함된다. 단위는 각각 m, m, °/s, °/s RMS다. 누락은 측정값 0과 구별한다. 점수와 별도이며 검색 순위에 영향을 주지 않는다.

@@ -145,8 +145,20 @@ test('UC01-R4: 재생 참조는 이 Generation에서 발급된 matchRef뿐이며
     expect(media.headers()['content-type']).toBe(source.type.split(';')[0])
   }
 
+  // 썸네일·라이브러리 미리보기: Harness가 패키지 ffmpeg(Media:FfmpegPath)로 JPEG를 만든다 (ADR-011).
+  const thumbnail = await page.request.get(`/api/media/${matchRef}/thumbnail`)
+  expect(thumbnail.status()).toBe(200)
+  expect(thumbnail.headers()['content-type']).toBe('image/jpeg')
+  expect((await thumbnail.body()).subarray(0, 2).toString('hex')).toBe('ffd8')
+  const library = (await (await page.request.get('/api/library')).json()) as { id: string }[]
+  expect(library).toHaveLength(expectedHits().length) // fixture 7개 결과는 서로 다른 영상이다
+  const preview = await page.request.get(`/api/library/${library[0]!.id}/preview`)
+  expect(preview.status()).toBe(200)
+  expect(preview.headers()['content-type']).toBe('image/jpeg')
+
   const html = await page.content()
-  for (const leaked of ['.mp4', '.mkv', '.mov', '.webm"', 'kennedy/', 'proxy/', 'library', 'media-work']) {
+  // 파일 경로 조각만 검사한다. 'library'는 화면 문구·API 경로(/api/library)에도 쓰이므로 원본 루트 경로 형태로 본다.
+  for (const leaked of ['.mp4', '.mkv', '.mov', '.webm"', 'kennedy/', 'proxy/', 'library/kennedy', '.sentrysearchpoc', 'media-work']) {
     expect(html).not.toContain(leaked)
   }
   for (const path of ['sources', '0']) {

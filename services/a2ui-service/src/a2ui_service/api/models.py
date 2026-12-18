@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SurfaceId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")]
 A2uiMessage = dict[str, Any]
@@ -33,6 +33,8 @@ class IntentRequest(_Api):
 
 
 class IntentModel(_Api):
+    route: Literal["visual", "telemetry", "combined", "previous"] = "visual"
+    scene: str = ""
     workflow: str
     query: str
     topK: int
@@ -56,18 +58,30 @@ class MessagesResponse(_Api):
 
 
 class VideoResult(_Api):
+    peakAltitudeM: float | None = Field(default=None, allow_inf_nan=False)
+    deltaAltitudeM: float | None = Field(default=None, allow_inf_nan=False)
+    rotationDps: float | None = Field(default=None, allow_inf_nan=False, ge=0)
+    jitterDps: float | None = Field(default=None, allow_inf_nan=False, ge=0)
     matchRef: Annotated[str, Field(min_length=1, max_length=100)]
     title: Annotated[str, Field(max_length=300)]
     startSec: Annotated[float, Field(ge=0)]
     endSec: Annotated[float, Field(ge=0)]
-    score: float
+    score: float | None = None
+    evidence: Annotated[str, Field(min_length=1, max_length=150)] | None = None
     rank: Annotated[int, Field(ge=1)]
+
+    @model_validator(mode="after")
+    def validate_basis(self) -> VideoResult:
+        if (self.score is None) == (self.evidence is None):
+            raise ValueError("exactly one of score or evidence required")
+        return self
 
 
 class ComposeOptions(_Api):
     format: Literal["express"]
     maxAttempts: Annotated[int, Field(ge=1, le=5)]
-    strategy: Literal["baseline", "fallback_only"]
+    strategy: Literal["baseline", "fallback_only", "dynamic", "adaptive"]
+    requestText: Annotated[str, Field(max_length=2000)] | None = None
 
 
 class ComposeRequest(_Api):

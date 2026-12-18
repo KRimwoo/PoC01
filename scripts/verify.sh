@@ -50,8 +50,14 @@ done
 
 # --- 스크립트 ---
 step "scripts: ruff (Python 스크립트)" in_dir "$ROOT/services/sentrysearch-service" \
-  uv run --frozen ruff check --no-cache "$ROOT/scripts/fetch_public_videos.py" "$ROOT/scripts/build_video_library.py" "$ROOT/scripts/fetch_models.py"
-step "scripts: bash syntax" bash -c 'for f in "$0"/scripts/*.sh "$0"/scripts/lib/*.sh; do bash -n "$f" || exit 1; done' "$ROOT"
+  uv run --frozen ruff check --no-cache "$ROOT/scripts/fetch_public_videos.py" "$ROOT/scripts/build_video_library.py" "$ROOT/scripts/fetch_models.py" "$ROOT/scripts/bench_layout.py"
+step "scripts: bash syntax" bash -c 'for f in "$0"/scripts/*.sh "$0"/scripts/lib/*.sh "$0"/deploy/poc; do bash -n "$f" || exit 1; done' "$ROOT"
+
+# --- 배포 실행기 (ADR-021): 표준 라이브러리만 쓰는 Python 3.12 스크립트 ---
+step "deploy: launcher ruff" in_dir "$ROOT/services/py-common" \
+  uv run --frozen ruff check --no-cache --config "$ROOT/deploy/ruff.toml" "$ROOT/deploy/launcher"
+step "deploy: launcher pytest" in_dir "$ROOT/services/py-common" \
+  uv run --frozen pytest -q -p no:cacheprovider "$ROOT/deploy/launcher/tests"
 
 # --- Frontend ---
 F="$ROOT/frontend"

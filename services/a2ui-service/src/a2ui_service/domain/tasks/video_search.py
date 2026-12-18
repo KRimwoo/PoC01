@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from a2ui_service.domain.prompts import tagged
+from a2ui_service.domain.tasks.video_components import CATALOG
 from a2ui_service.domain.templates import express_string
 
 TASK_ID = "video.search.v1"
@@ -21,14 +22,19 @@ SURFACE_ID_TAG = "surface_id"
 QUERY_TAG = "query"
 
 
+METRICS = ("peakAltitudeM", "deltaAltitudeM", "rotationDps", "jitterDps")
+
+
 @dataclass(frozen=True)
 class ResultItem:
     match_ref: str
     title: str
     start_sec: float
     end_sec: float
-    score: float
+    score: float | None
     rank: int
+    evidence: str | None = None
+    metrics: dict[str, float] = field(default_factory=dict[str, float])
 
     def to_wire(self) -> dict[str, object]:
         return {
@@ -36,8 +42,9 @@ class ResultItem:
             "title": self.title,
             "startSec": self.start_sec,
             "endSec": self.end_sec,
-            "score": self.score,
+            **({"score": self.score} if self.score is not None else {"evidence": self.evidence}),
             "rank": self.rank,
+            **self.metrics,
         }
 
 
@@ -70,14 +77,26 @@ def _number(value: float | int) -> str:
 
 
 def _result_map(r: ResultItem) -> str:
+    metrics = "".join(f", {k}: {_number(r.metrics[k])}" for k in METRICS if k in r.metrics)
+    basis = (
+        f"score: {_number(r.score)}"
+        if r.score is not None
+        else f"evidence: {express_string(r.evidence or '')}"
+    )
     return (
         f"{{matchRef: {express_string(r.match_ref)}, title: {express_string(r.title)}, "
         f"startSec: {_number(r.start_sec)}, endSec: {_number(r.end_sec)}, "
-        f"score: {_number(r.score)}, rank: {r.rank}}}"
+        f"{basis}, rank: {r.rank}{metrics}}}"
     )
 
 
-def result_express(surface_id: str, query: str, results: Sequence[ResultItem]) -> str:
+def result_express(
+    surface_id: str,
+    query: str,
+    results: Sequence[ResultItem],
+    *,
+    rows: Sequence[Sequence[str]] | None = None,
+) -> str:
     lines = [f"surface({express_string(surface_id)})", f"$/refine = {{query: {express_string(query)}}}"]
     if results:
         first = results[0]
@@ -86,11 +105,20 @@ def result_express(surface_id: str, query: str, results: Sequence[ResultItem]) -
             f"$/selection = {{matchRef: {express_string(first.match_ref)}, "
             f"startSec: {_number(first.start_sec)}, endSec: {_number(first.end_sec)}}}",
             f"title = Text({express_string(f'검색 결과 {len(results)}건')})",
-            "result_list = VideoResultList($/results, $/selection)",
-            "player = VideoPlayer($/selection)",
-            "result_row = Row([result_list, player])",
         ]
-        body = ["title", "result_row"]
+        body = ["title"]
+        for index, row in enumerate(rows if rows is not None else [["list", "player"]]):
+            children: list[str] = []
+            for block in row:
+                component = CATALOG[block]
+                lines.append(component.express())
+                children.append(component.node_id)
+            if len(children) == 1:
+                body.append(children[0])
+            else:
+                name = f"row_{index}" if rows else "result_row"
+                lines.append(f"{name} = Row([{', '.join(children)}])")
+                body.append(name)
     else:
         lines.append(
             f"title = Text({express_string('검색 결과가 없습니다. 검색어를 바꿔 다시 검색하세요.')})"

@@ -14,6 +14,7 @@ internal static class ActionEndpoints
             ActionRequest request,
             IGenerationStore store,
             GenerationPipeline pipeline,
+            Harness.Infrastructure.Video.MediaManifestCatalog catalog,
             IEnumerable<IActionHandler> handlers,
             CancellationToken ct) =>
         {
@@ -58,8 +59,12 @@ internal static class ActionEndpoints
                 return ApiProblems.NotFound("Surface를 만든 Generation이 없다.");
             }
 
+            var sources = MediaEndpoints.SelectedSources(request.VideoIds, catalog);
+            if (sources is { Count: 0 })
+                return ApiProblems.BadRequest("검색 대상 영상을 한 개 이상 선택하세요. 목록이 변경되면 새로고침하세요.");
+
             var generation = await pipeline.StartAsync(
-                session, decision.NewRequestText, origin.RendererCapabilities, ServiceScenarios.None, ct).ConfigureAwait(false);
+                session, decision.NewRequestText, origin.RendererCapabilities, ServiceScenarios.None, ct, sources).ConfigureAwait(false);
             return Results.Accepted(
                 $"/api/generations/{generation.GenerationId}",
                 new ActionAccepted(generation.GenerationId, GenerationEndpoints.EventsUrl(generation.GenerationId)));

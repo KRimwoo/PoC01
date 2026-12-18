@@ -28,6 +28,8 @@ baseUrl: {url}
 model: m
 apiKeyEnv: null
 structuredOutput: {{mode: json_schema}}
+chatTemplateKwargs: null
+startupTimeoutSec: null
 sampling: {{temperature: 0.2, topP: 0.9, maxTokens: 100, seed: 1}}
 timeouts: {{connectMs: 1, requestMs: 1}}
 managed: null
@@ -66,9 +68,9 @@ def test_external_llm_host_is_rejected_under_local_only(tmp_path: Path) -> None:
         build_llm_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
 
 
-def test_openai_compatible_provider_is_refused_until_adapter_exists(tmp_path: Path) -> None:
-    config = load_llm_config(write(tmp_path, SERVER.format(url="http://127.0.0.1:8000/v1")))
-    with pytest.raises(StartupError, match="단계 4"):
+def test_openai_compatible_provider_fails_startup_when_server_is_absent(tmp_path: Path) -> None:
+    config = load_llm_config(write(tmp_path, SERVER.format(url="http://127.0.0.1:9/v1")))
+    with pytest.raises(StartupError, match="OpenAI 호환"):
         build_llm_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
 
 

@@ -1,0 +1,10 @@
+# 배포 실행기(deploy/launcher) 린트 설정. 서비스와 같은 규칙에 JSON 값용 Any만 허용한다.
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "RUF", "PT", "SIM", "ANN"]
+ignore = ["S101", "ANN401"]
+
+[lint.per-file-ignores]
+"**/launcher/tests/**" = ["ANN", "S", "N812"]

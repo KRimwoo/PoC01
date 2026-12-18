@@ -11,4 +11,4 @@ public interface IWorkflow
     Task<WorkflowOutcome> RunAsync(WorkflowContext context, CancellationToken ct);
 }
 
-public sealed record WorkflowOutcome(int ResultCount, bool FallbackUsed, JsonObject Diagnostics);
+public sealed record WorkflowOutcome(int ResultCount, bool FallbackUsed, JsonObject Diagnostics, JsonObject? TaskContract = null);

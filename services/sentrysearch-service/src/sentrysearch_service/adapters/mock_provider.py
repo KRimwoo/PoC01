@@ -65,6 +65,10 @@ class MockSearchProvider:
     def index(self) -> IndexInfo:
         return _INDEX
 
-    def search_text(self, query: str, top_k: int) -> list[SearchHit]:
+    def search_text(
+        self, query: str, top_k: int, *, highlights: bool = False, sources: frozenset[str] | None = None
+    ) -> list[SearchHit]:
+        if highlights:
+            raise ValueError("Highlights requires a real index")
         del query  # Mock은 질의와 무관하게 고정 결과를 반환한다.
-        return self._hits[:top_k]
+        return [h for h in self._hits if sources is None or h.source_ref in sources][:top_k]

@@ -9,10 +9,10 @@ public sealed class SentrySearchServiceClient(HttpClient client) : IVideoSearchS
 {
     private const string Service = "sentrysearch-service";
 
-    public async Task<VideoSearchResponse> SearchTextAsync(string query, int topK, string? scenario, CancellationToken ct)
+    public async Task<VideoSearchResponse> SearchTextAsync(string query, int topK, string? scenario, CancellationToken ct, bool scoreAllChunks = false, bool highlights = false, IReadOnlySet<string>? sources = null)
     {
         var response = await ServiceHttp.SendAsync<SearchResponseDto>(
-            client, Service, HttpMethod.Post, "v1/search/text", new SearchRequestDto(query, topK), scenario, ct).ConfigureAwait(false);
+            client, Service, HttpMethod.Post, "v1/search/text", new SearchRequestDto(query, topK, scoreAllChunks, highlights, sources), scenario, ct).ConfigureAwait(false);
         if (response.ElapsedMs < 0)
         {
             throw new ServiceCallException(Service, ServiceFailureKind.InvalidResponse, $"{Service}: elapsedMs가 음수다.");
@@ -24,7 +24,7 @@ public sealed class SentrySearchServiceClient(HttpClient client) : IVideoSearchS
             response.ElapsedMs);
     }
 
-    private sealed record SearchRequestDto(string Query, int TopK);
+    private sealed record SearchRequestDto(string Query, int TopK, bool ScoreAllChunks, bool Highlights, IReadOnlySet<string>? Sources);
 
     private sealed record SearchResultDto(string SourceRef, double StartSec, double EndSec, double Score);
 

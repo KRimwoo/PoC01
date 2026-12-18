@@ -8,6 +8,7 @@ namespace Harness.Core.Generations;
 /// </summary>
 public sealed class GenerationEmitter(string generationId, IGenerationStore store, LiveEventHub hub, TimeProvider clock)
 {
+    private readonly long _start = clock.GetTimestamp();
     private long _seq;
     private bool _terminated;
 
@@ -20,6 +21,11 @@ public sealed class GenerationEmitter(string generationId, IGenerationStore stor
         if (_terminated)
         {
             throw new InvalidOperationException($"Generation {GenerationId}은 이미 종료되었다.");
+        }
+
+        if (type == GenerationEventTypes.State || GenerationEventTypes.IsTerminal(type))
+        {
+            data["elapsedMs"] = (long)clock.GetElapsedTime(_start).TotalMilliseconds;
         }
 
         var generationEvent = new GenerationEvent(GenerationId, ++_seq, type, data, clock.GetUtcNow());

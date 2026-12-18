@@ -61,7 +61,7 @@
 
 ### 5.1 결과 화면 생성 방식은 프로파일 설정이다 (`VideoWorkflow:ComposeStrategy`)
 - 값: `baseline`(LLM 생성 → SDK 검증 → 실패 시 템플릿, ADR-008) | `fallback_only`(검증된 템플릿만, LLM 호출 없음). 기본값 없음, 누락·잘못된 값은 Harness 기동 실패.
-- mock·gpu: `baseline`. local-ai(이 Mac): `fallback_only`. LLM은 의도 추론에만 쓴다.
+- mock·gpu: `baseline`. local-ai(이 Mac): 처음에는 `fallback_only`(LLM은 의도 추론에만)였다. 2026-12-15부터 `dynamic`(모델은 배치만 고르고 서버가 조립)이다. ADR-011 참고.
 - 근거 (Apple M1 GPU 7코어, 16 GB, qwen3:4b Q4_K_M, 100% GPU, 각 1회 측정):
 
 | 항목 | 값 |

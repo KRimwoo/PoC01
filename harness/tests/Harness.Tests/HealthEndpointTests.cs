@@ -60,6 +60,28 @@ public sealed class HealthEndpointTests
 
     [Theory]
     [InlineData(null)]
+    [InlineData("relative/ffmpeg")]
+    [InlineData("/nonexistent/ffmpeg")]
+    public void Packaged_ffmpeg_path_is_required_and_never_falls_back_to_system(string? path)
+    {
+        // ADR-011: 시스템 PATH의 ffmpeg로 대체하지 않는다.
+        using var factory = new HarnessFactory(configure: s => s["Media:FfmpegPath"] = path);
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("Media:FfmpegPath", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Task_contract_flag_must_be_explicit()
+    {
+        using var factory = new HarnessFactory(configure: s => s["VideoWorkflow:EnableTaskContract"] = null);
+
+        var ex = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("VideoWorkflow:EnableTaskContract", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(null)]
     [InlineData("llm_always")]
     public void Compose_strategy_must_be_configured_explicitly(string? strategy)
     {

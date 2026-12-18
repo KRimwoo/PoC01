@@ -23,6 +23,8 @@ public sealed class StubServices
     /// <summary>compose가 baseline 전략일 때 첫 결과의 matchRef를 미발급 값으로 바꾼다.</summary>
     public bool ComposeUsesUnknownReference { get; set; }
 
+    public Action<JsonObject, string>? ChangeSurface { get; set; }
+
     public Func<JsonObject, CancellationToken, Task<HttpResponseMessage>>? SearchOverride { get; set; }
 
     public JsonArray SearchResults { get; set; } =
@@ -113,20 +115,44 @@ public sealed class StubServices
             results[0]!["matchRef"] = "mr_" + new string('0', 32);
         }
 
+        var surface = JsonNode.Parse("""
+            {
+              "components": [
+                {"id":"root","component":"Column","children":["field","button"]},
+                {"id":"field","component":"TextField","value":{"@path":"/refine/query"}},
+                {"id":"button","component":"Button","child":"label","action":{"event":{
+                  "name":"video.search.refine","context":{"query":{"@path":"/refine/query"}}}}},
+                {"id":"label","component":"Text","text":"다시 검색"}
+              ],
+              "dataModel":{"refine":{}}
+            }
+            """)!.AsObject();
+        surface["surfaceId"] = body["surfaceId"]!.DeepClone();
+        var model = surface["dataModel"]!;
+        model["refine"]!["query"] = body["query"]!.DeepClone();
+        model["results"] = results;
+        var nodes = surface["components"]!.AsArray();
+        var children = nodes[0]!["children"]!.AsArray();
+        if (results.Count > 0)
+        {
+            children.Add("list");
+            children.Add("player");
+            nodes.Add(JsonNode.Parse("""{"id":"list","component":"VideoResultList","items":{"@path":"/results"},"selection":{"@path":"/selection"}}"""));
+            nodes.Add(JsonNode.Parse("""{"id":"player","component":"VideoPlayer","source":{"@path":"/selection"}}"""));
+            model["selection"] = results[0]!.DeepClone();
+        }
+        else
+        {
+            children.Add("empty");
+            nodes.Add(JsonNode.Parse("""{"id":"empty","component":"Text","text":"검색 결과가 없습니다."}"""));
+        }
+
+        ChangeSurface?.Invoke(surface, strategy);
         return new JsonObject
         {
-            ["messages"] = new JsonArray(new JsonObject
-            {
-                ["version"] = "1.0",
-                ["createSurface"] = new JsonObject
-                {
-                    ["surfaceId"] = (string)body["surfaceId"]!,
-                    ["components"] = new JsonArray(new JsonObject { ["id"] = "root", ["component"] = "VideoResultList", ["items"] = new JsonObject { ["@path"] = "/results" } }),
-                    ["dataModel"] = new JsonObject { ["results"] = results },
-                },
-            }),
+            ["messages"] = new JsonArray(new JsonObject { ["version"] = "1.0", ["createSurface"] = surface }),
             ["diagnostics"] = new JsonObject { ["attempts"] = strategy == "baseline" ? 1 : 0 },
-            ["fallbackUsed"] = strategy != "baseline",
+            ["fallbackUsed"] = strategy == "fallback_only",
         };
     }
 

@@ -89,10 +89,36 @@ def test_litellm_external_host_is_rejected(tmp_path: Path) -> None:
 
 
 def test_unverified_backend_is_refused(tmp_path: Path) -> None:
-    config = load_embedding_config(write(tmp_path, real_config("local")))
+    from sentrysearch_service.adapters.sentrysearch_adapter import EngineSetupError, prepare_environment
+
+    config = load_embedding_config(write(tmp_path, real_config("qwen-cloud")))
     assert isinstance(config, SentrySearchEmbeddingConfig)
-    with pytest.raises(StartupError, match="검증하지 않았다"):
-        build_provider(config, EgressPolicy.from_env({"AI_EGRESS_POLICY": "local-only"}))
+    with pytest.raises(EngineSetupError, match="검증하지 않았다"):
+        prepare_environment(config)
+
+
+@pytest.mark.parametrize(
+    ("expected", "actual", "ok"),
+    [("cuda", "cuda", True), ("any", "cpu", True), ("cuda", "cpu", False), ("cpu", "cuda", False)],
+)
+def test_local_backend_device_is_a_check_not_a_preference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, expected: str, actual: str, ok: bool
+) -> None:
+    from sentrysearch_service.adapters import sentrysearch_adapter as adapter
+
+    raw = real_config("local").replace("expectedDevice: any", f"expectedDevice: {expected}")
+    config = load_embedding_config(write(tmp_path, raw))
+    assert isinstance(config, SentrySearchEmbeddingConfig)
+
+    def fake_device(backend: str) -> str:
+        return actual
+
+    monkeypatch.setattr(adapter, "actual_device", fake_device)
+    if ok:
+        assert adapter.check_device(config) == actual
+    else:
+        with pytest.raises(adapter.EngineSetupError, match="expectedDevice"):
+            adapter.check_device(config)
 
 
 requires_sentrysearch = pytest.mark.skipif(

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SentrySearch PoC 실행기 (ADR-021). 사용법: ./poc setup | start | check | index
+# 이 폴더 밖에는 아무것도 설치하지 않는다: uv·Python·가상환경·캐시는 모두 .tools/ 아래에 둔다.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+UV_VERSION="$(sed -n 's/.*"uvVersion": *"\([^"]*\)".*/\1/p' "$ROOT/bundle.json")"
+[[ -n "$UV_VERSION" ]] || { echo "[poc] bundle.json에 uvVersion이 없다" >&2; exit 2; }
+UV="$ROOT/.tools/bin/uv"
+if [[ ! -x "$UV" ]] || [[ "$("$UV" --version | awk '{print $2}')" != "$UV_VERSION" ]]; then
+  echo "[poc] uv $UV_VERSION 설치 → $ROOT/.tools/bin (이 폴더 안에만)"
+  command -v curl >/dev/null || { echo "[poc] curl이 필요하다" >&2; exit 2; }
+  curl -LsSf "https://astral.sh/uv/$UV_VERSION/install.sh" \
+    | env UV_INSTALL_DIR="$ROOT/.tools/bin" UV_NO_MODIFY_PATH=1 sh
+fi
+export POC_UV="$UV"
+export UV_CACHE_DIR="$ROOT/.tools/uv-cache" UV_PYTHON_INSTALL_DIR="$ROOT/.tools/python" UV_NO_CONFIG=1
+exec "$UV" run --no-project --managed-python --python 3.12 --quiet "$ROOT/launcher/poc_launcher.py" "$@"

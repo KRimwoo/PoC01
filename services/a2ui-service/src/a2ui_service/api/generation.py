@@ -29,7 +29,7 @@ from a2ui_service.domain.compose import ComposeTask, UiCompileError
 from a2ui_service.domain.intent import Intent, intent_json_schema
 from a2ui_service.domain.llm import LlmError, LlmInjectedError, LlmRequest, LlmTimeoutError
 from a2ui_service.domain.prompts import INTENT_SYSTEM, intent_user_prompt
-from a2ui_service.domain.tasks import video_search
+from a2ui_service.domain.tasks import adaptive, layout, video_search
 from a2ui_service.domain.templates import progress_express
 
 router = APIRouter(prefix="/v1", tags=["generation"])
@@ -68,7 +68,12 @@ def _compiler(
         raise ProblemError(400, "CAPABILITY_MISMATCH", str(exc)) from exc
 
 
-@router.post("/intent", response_model=IntentResponse, responses=responses(400, 502, 503, 504))
+@router.post(
+    "/intent",
+    response_model=IntentResponse,
+    response_model_exclude_unset=True,
+    responses=responses(400, 502, 503, 504),
+)
 async def intent(
     body: IntentRequest, runtime: RuntimeDep, x_mock_scenario: ScenarioHeader = None
 ) -> IntentResponse:
@@ -94,7 +99,7 @@ async def intent(
         raise ProblemError(502, "LLM_OUTPUT_INVALID", f"의도 추론 결과가 스키마와 다르다: {exc}") from exc
     # workflow 허용 목록 검사는 Harness가 다시 한다(서비스 결과도 신뢰하지 않음, ARCHITECTURE §4 단계 6).
     return IntentResponse(
-        intent=IntentModel(workflow=parsed.workflow, query=parsed.query, topK=parsed.topK),
+        intent=IntentModel.model_validate(parsed.model_dump(exclude_unset=True)),
         diagnostics=_to_api(diagnostics),
     )
 
@@ -124,23 +129,46 @@ async def compose(
             start_sec=r.startSec,
             end_sec=r.endSec,
             score=r.score,
+            evidence=r.evidence,
+            metrics={k: v for k, v in r.model_dump(exclude_none=True).items() if k in video_search.METRICS},
             rank=r.rank,
         )
         for r in body.results
     ]
+    strategy = body.options.strategy
+    if strategy in ("dynamic", "adaptive") and not results:
+        strategy = "fallback_only"
+    dynamic = strategy == "dynamic"
     task = ComposeTask(
         surface_id=body.surfaceId,
-        instructions=video_search.COMPOSE_INSTRUCTIONS,
-        user_prompt=video_search.compose_user_prompt(body.surfaceId, body.query, results),
+        instructions=layout.INSTRUCTIONS if dynamic else video_search.COMPOSE_INSTRUCTIONS,
+        user_prompt=(body.options.requestText or body.query)
+        if dynamic
+        else video_search.compose_user_prompt(body.surfaceId, body.query, results),
+        schema=layout.Layout.model_json_schema() if dynamic else None,
+        to_express=(lambda text: layout.to_express(text, body.surfaceId, body.query, results))
+        if dynamic
+        else None,
         fallback_express=video_search.result_express(body.surfaceId, body.query, results),
     )
+    if strategy == "adaptive":
+        task = ComposeTask(
+            surface_id=body.surfaceId,
+            instructions=adaptive.INSTRUCTIONS,
+            user_prompt=adaptive.prompt(body.options.requestText or body.query, body.query, results),
+            schema=adaptive.Plan.model_json_schema(),
+            to_express=lambda text: adaptive.to_express(
+                text, body.surfaceId, body.query, results, body.options.requestText or body.query
+            ),
+            fallback_express=task.fallback_express,
+        )
     try:
         outcome = await compose_domain.compose(
             llm=runtime.llm,
             compiler=compiler,
             task=task,
             max_attempts=body.options.maxAttempts,
-            strategy=body.options.strategy,
+            strategy=strategy,
             scenario=scenario,
         )
     except UiCompileError as exc:
