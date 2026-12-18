@@ -724,7 +724,14 @@ class SetupServer:
         self.rebuild = rebuild
         self.skip_index = skip_index
         self.port = port
-        self.httpd = ThreadingHTTPServer((host, port), self._handler())
+        try:
+            self.httpd = ThreadingHTTPServer((host, port), self._handler())
+        except OSError as exc:
+            raise ConfigError(
+                f"{host}:{port}를 열 수 없습니다 ({exc.strerror}). "
+                "이전에 띄운 ./poc가 남아 있으면 그 터미널에서 Ctrl-C로 종료하고, "
+                f"다른 프로그램이 쓰는 포트면 --port로 바꾸세요. 확인: ss -ltnp | grep ':{port} '"
+            ) from exc
         self.worker: threading.Thread | None = None
 
     def current_values(self) -> Config:
@@ -874,14 +881,17 @@ def signals_stop(stack: Stack) -> Iterator[None]:
     def handler(signum: int, _frame: object) -> None:
         raise KeyboardInterrupt
 
-    previous = signal.signal(signal.SIGTERM, handler)
+    # SIGHUP: 터미널을 닫았을 때. 처리하지 않으면 실행기만 죽고 하위 서비스(별도 세션)가 포트를 잡은 채 남는다.
+    signals = (signal.SIGTERM, signal.SIGHUP)
+    previous = {s: signal.signal(s, handler) for s in signals}
     try:
         yield
     except KeyboardInterrupt:
         print("\n[poc] 종료합니다.", flush=True)
     finally:
         stack.stop()
-        signal.signal(signal.SIGTERM, previous)
+        for s, h in previous.items():
+            signal.signal(s, h)
 
 
 def serve_forever(stack: Stack, url: str, host: str) -> None:
@@ -904,6 +914,7 @@ def cmd_setup(bundle: Bundle, args: argparse.Namespace) -> int:
     setup = SetupServer(bundle, host, port, args.rebuild, args.skip_index)
     local_host = "127.0.0.1" if host in ("0.0.0.0", "::") else host  # noqa: S104
     print(f"[poc] 설정 화면: http://{local_host}:{port}/?token={setup.token}", flush=True)
+    print("[poc] 종료: Ctrl-C (이 실행기가 띄운 프로세스를 모두 정리한다)", flush=True)
     if host in ("0.0.0.0", "::"):  # noqa: S104
         print("[poc] 다른 PC에서는 위 주소의 호스트를 이 서버 주소로 바꿔 여세요.", flush=True)
     with signals_stop(setup.stack):
